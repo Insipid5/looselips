@@ -1,0 +1,334 @@
+// scan(options) -> ScanResult. Walks agent files in the home directory and in the project,
+// streams them line by line, runs detection, and folds raw matches into findings
+// (one per unique secret, with every place it occurs). Reads only; writes nothing.
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
+import { detectText } from './detect.js';
+import { homeSources, REPO_FILES, repoFileFor, NOT_SCANNED } from './sources.js';
+import { git, repoRoot, z } from './git.js';
+import { createCollector } from './findings.js';
+import { loadIgnore } from './ignore.js';
+import { sanitize } from './text.js';
+
+export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
+const SEG = 256 * 1024; // long lines are scanned in segments of this many characters
+const OVERLAP = 8 * 1024; // ... overlapping by this much, so a secret on a boundary is still seen
+const CHUNK = 1024 * 1024;
+const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', 'vendor', 'dist', 'build', '.next', '.venv', 'venv', '__pycache__', 'target', '.cache']);
+
+/**
+ * @typedef {object} ScanOptions
+ * @property {string}  [path]          project to scan (default: cwd). Its git repo root is used when there is one.
+ * @property {string}  [home]          home directory (default: os.homedir())
+ * @property {object}  [env]           environment for agent dir overrides (default: process.env)
+ * @property {string}  [platform]      default process.platform
+ * @property {boolean} [includeHome]   default true
+ * @property {boolean} [includeRepo]   default true
+ * @property {number}  [maxFileBytes]  files larger than this are skipped and reported (default 50 MB)
+ * @property {string}  [ignoreFile]    default <root>/.looselipsignore
+ * @property {object}  [gitEnv]        extra env for git (tests / demo isolation)
+ * @property {number}  [now]           ms epoch used for JWT expiry (default Date.now())
+ * @property {(p: {files: number, bytes: number}) => void} [onProgress]
+ */
+
+/** @param {ScanOptions} options */
+export async function scan(options = {}) {
+  const t0 = Date.now();
+  const home = path.resolve(options.home || os.homedir());
+  const env = options.env || process.env;
+  const platform = options.platform || process.platform;
+  const target = path.resolve(options.path || process.cwd());
+  const maxFileBytes = options.maxFileBytes ?? 50 * 1024 * 1024;
+  const gitOpts = { env: options.gitEnv };
+  const state = { files: 0, bytes: 0, skipped: [], errors: [], collector: createCollector(), seen: new Set(), sources: new Map(), progress: options.onProgress, lastProgress: 0 };
+  const now = options.now ?? Date.now();
+
+  let root = null;
+  let repoName = null;
+  if (options.includeRepo !== false) {
+    root = repoRoot(target, gitOpts);
+    repoName = path.basename(root || target);
+  }
+  const ignore = loadIgnore(options.ignoreFile || path.join(root || target, '.looselipsignore'));
+  const display = makeDisplay({ home, root: root || target, repoName });
+
+  const scanOne = (file, meta) => {
+    const real = safeReal(file);
+    if (!real || state.seen.has(real)) return;
+    state.seen.add(real);
+    const shown = display(file);
+    if (ignore.skipPath(shown)) return;
+    scanFile(file, { ...meta, display: shown }, state, { maxFileBytes, now });
+    const key = meta.sourceId;
+    state.sources.set(key, (state.sources.get(key) || 0) + 1);
+  };
+
+  // 1. Project / repository (first: its exposure is the stronger one)
+  if (options.includeRepo !== false) {
+    if (root) {
+      for (const f of listRepoFiles(root, gitOpts, state)) {
+        const spec = repoFileFor(f.rel);
+        scanOne(path.join(root, ...f.rel.split('/')), { agent: spec.agent, context: spec.context, exposure: f.exposure, sourceId: `repo:${spec.agent}` });
+      }
+    } else {
+      for (const rel of walkProject(target)) {
+        const spec = repoFileFor(rel);
+        scanOne(path.join(target, ...rel.split('/')), { agent: spec.agent, context: spec.context, exposure: 'project-file', sourceId: `repo:${spec.agent}` });
+      }
+    }
+  }
+
+  // 2. Home directory agent folders
+  if (options.includeHome !== false) {
+    for (const src of homeSources({ home, env, platform })) {
+      const meta = { agent: src.agent, context: src.context, exposure: src.exposure, sourceId: src.id };
+      if (src.type === 'file') {
+        if (isFile(src.path)) scanOne(src.path, meta);
+      } else {
+        for (const file of walkDir(src.path, src.include, state, display)) scanOne(file, meta);
+      }
+    }
+  }
+
+  const findings = state.collector.finish({ ignore });
+  const agents = new Set(findings.flatMap((f) => f.agents));
+  const summary = {
+    unique: findings.length,
+    occurrences: findings.reduce((n, f) => n + f.occurrences, 0),
+    agents: agents.size,
+    committed: findings.filter((f) => f.locations.some((l) => l.exposure === 'git-tracked' || l.exposure === 'git-history')).length,
+    bySeverity: Object.fromEntries(['critical', 'high', 'medium', 'low', 'info'].map((s) => [s, findings.filter((f) => f.severity === s).length])),
+  };
+  return Object.freeze({
+    tool: 'looselips',
+    version: VERSION,
+    schemaVersion: 1,
+    root: root || (options.includeRepo !== false ? target : null),
+    repoName,
+    findings,
+    summary: Object.freeze(summary),
+    stats: Object.freeze({ files: state.files, bytes: state.bytes, durationMs: Date.now() - t0 }),
+    skipped: Object.freeze(state.skipped.map((s) => Object.freeze(s))),
+    errors: Object.freeze(state.errors),
+    sources: Object.freeze([...state.sources].map(([id, files]) => Object.freeze({ id, files }))),
+    notScanned: NOT_SCANNED,
+  });
+}
+
+function safeReal(p) {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return null;
+  }
+}
+
+function isFile(p) {
+  try {
+    return fs.statSync(p).isFile(); // follows a top-level symlink (dotfile managers), never a dir
+  } catch {
+    return false;
+  }
+}
+
+/** Display paths: ~/... for home, <repo>/... for the project, forward slashes, sanitized. */
+export function makeDisplay({ home, root, repoName }) {
+  const homeN = path.resolve(home);
+  const rootN = root ? path.resolve(root) : null;
+  return (abs) => {
+    const a = path.resolve(abs);
+    let out;
+    if (rootN && (a === rootN || a.startsWith(rootN + path.sep))) out = `${repoName}/${path.relative(rootN, a)}`;
+    else if (a === homeN || a.startsWith(homeN + path.sep)) out = `~/${path.relative(homeN, a)}`;
+    else out = a;
+    return sanitize(out.split(path.sep).join('/'));
+  };
+}
+
+/** Agent files in a git repo, with exposure from git: tracked, untracked or ignored. */
+function listRepoFiles(root, gitOpts, state) {
+  const specs = [...REPO_FILES.map((f) => `:(glob)${f.glob}`), ':(exclude,glob)**/node_modules/**'];
+  const out = [];
+  const seen = new Set();
+  const run = (args, exposure) => {
+    try {
+      for (const rel of z(git(root, ['ls-files', '-z', ...args, '--', ...specs], gitOpts))) {
+        if (seen.has(rel) || !repoFileFor(rel)) continue;
+        seen.add(rel);
+        out.push({ rel, exposure });
+      }
+    } catch (e) {
+      state.errors.push(`git ls-files failed: ${sanitize(String(e.message).split('\n')[0])}`);
+    }
+  };
+  run(['--cached'], 'git-tracked');
+  run(['--others', '--exclude-standard'], 'repo-untracked');
+  run(['--others', '--ignored', '--exclude-standard'], 'repo-ignored');
+  return out.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+}
+
+/** Agent files in a folder that is not a git repo (bounded walk). */
+function walkProject(dir) {
+  const out = [];
+  let budget = 20000;
+  const walk = (d, rel, depth) => {
+    if (depth > 6 || budget <= 0) return;
+    let entries;
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const e of entries) {
+      if (--budget <= 0) return;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name)) walk(path.join(d, e.name), r, depth + 1);
+      } else if (e.isFile() && repoFileFor(r)) out.push(r);
+    }
+  };
+  walk(dir, '', 0);
+  return out;
+}
+
+/** Files under an agent folder. Never follows symlinks (no escapes, no loops); counts them as skipped. */
+function* walkDir(dir, include, state, display) {
+  let st;
+  try {
+    st = fs.statSync(dir);
+  } catch {
+    return;
+  }
+  if (!st.isDirectory()) return;
+  const stack = [[dir, '']];
+  while (stack.length) {
+    const [d, rel] = stack.pop();
+    let entries;
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch (e) {
+      state.skipped.push({ path: d, display: display(d), reason: 'unreadable' });
+      continue;
+    }
+    entries.sort((a, b) => (a.name < b.name ? 1 : a.name > b.name ? -1 : 0)); // reversed: stack pops in order
+    const files = [];
+    for (const e of entries) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      const abs = path.join(d, e.name);
+      if (e.isSymbolicLink()) {
+        state.skipped.push({ path: abs, display: display(abs), reason: 'symlink' });
+      } else if (e.isDirectory()) {
+        stack.push([abs, r]);
+      } else if (e.isFile() && (!include || include(r))) {
+        files.push(abs);
+      }
+    }
+    files.reverse();
+    yield* files;
+  }
+}
+
+/**
+ * Stream one file line by line and collect matches into state.matches.
+ * Long lines are split into overlapping segments, so memory and time stay bounded.
+ */
+export function scanFile(file, meta, state, { maxFileBytes, now }) {
+  let fd;
+  let size;
+  try {
+    fd = fs.openSync(file, 'r');
+    size = fs.fstatSync(fd).size;
+  } catch {
+    state.skipped.push({ path: file, display: meta.display, reason: 'unreadable' });
+    if (fd !== undefined) fs.closeSync(fd);
+    return;
+  }
+  try {
+    if (size > maxFileBytes) {
+      state.skipped.push({ path: file, display: meta.display, reason: 'too-large', bytes: size });
+      return;
+    }
+    const json = /\.jsonl?$/i.test(file) || /(^|[\\/])\.claude\.json/.test(file);
+    const decoder = new StringDecoder('utf8');
+    const buf = Buffer.allocUnsafe(Math.min(CHUNK, Math.max(size, 1)));
+    let carry = '';
+    let lineNo = 1;
+    let lineOffset = 0;
+    let first = true;
+    let pem = null;
+    let prevFlag = '';
+    const emit = (seg, keepUntil) => {
+      // Pretty-printed JSON puts ["--token", "value"] on two lines: join a dangling flag.
+      const lead = prevFlag && keepUntil === undefined ? prevFlag + ' ' : '';
+      prevFlag = '';
+      const { text, matches } = detectText(lead + seg, { json, now });
+      for (const m of matches) {
+        if (m.rawStart < lead.length) continue;
+        const at = m.rawStart - lead.length;
+        if (keepUntil !== undefined && at >= keepUntil) continue;
+        state.collector.add(m, { ...meta, file, line: lineNo, column: lineOffset + at + 1 }, { text, matches });
+      }
+      if (keepUntil === undefined && seg.length < 200 && /^\s*"--?[A-Za-z][\w-]*",\s*$/.test(seg)) prevFlag = seg.trim();
+      // A PEM header alone on its line: look at the next lines too.
+      if (!matches.length && seg.includes('PRIVATE KEY-----')) pem = { head: seg, line: lineNo, lines: 0 };
+      else if (pem && keepUntil === undefined) {
+        pem.head += '\n' + seg;
+        pem.lines++;
+        if (pem.lines >= 2 || seg.includes('-----END')) {
+          const r = detectText(pem.head, { json: false, now });
+          for (const m of r.matches.filter((x) => x.rule === 'private-key')) {
+            state.collector.add(m, { ...meta, file, line: pem.line, column: m.rawStart + 1 }, { text: r.text, matches: r.matches });
+          }
+          pem = null;
+        }
+      }
+    };
+    let n;
+    while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+      if (first) {
+        first = false;
+        if (buf.subarray(0, Math.min(n, 8192)).includes(0)) {
+          state.skipped.push({ path: file, display: meta.display, reason: 'binary', bytes: size });
+          return;
+        }
+      }
+      carry += decoder.write(buf.subarray(0, n));
+      state.bytes += n;
+      for (;;) {
+        const nl = carry.indexOf('\n');
+        if (nl >= 0 && nl <= SEG + OVERLAP) {
+          let line = carry.slice(0, nl);
+          if (line.endsWith('\r')) line = line.slice(0, -1);
+          if (lineNo === 1 && lineOffset === 0 && line.charCodeAt(0) === 0xfeff) line = line.slice(1);
+          emit(line);
+          carry = carry.slice(nl + 1);
+          lineNo++;
+          lineOffset = 0;
+        } else if (carry.length > SEG + OVERLAP) {
+          emit(carry.slice(0, SEG + OVERLAP), SEG);
+          carry = carry.slice(SEG);
+          lineOffset += SEG;
+        } else break;
+      }
+      progress(state);
+    }
+    carry += decoder.end();
+    if (carry.length) emit(carry.endsWith('\r') ? carry.slice(0, -1) : carry);
+    state.files++;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function progress(state) {
+  if (!state.progress) return;
+  const t = Date.now();
+  if (t - state.lastProgress < 100) return;
+  state.lastProgress = t;
+  state.progress({ files: state.files, bytes: state.bytes });
+}

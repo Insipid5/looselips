@@ -1,0 +1,51 @@
+
+  looselips 0.1.0  your AI agents talk. here is what they leaked.
+  Read 15 files (14.8 kB) · sent nothing · changed nothing
+  demo: a generated fake home and repo. None of your files were read.
+
+  Claude Code ────────────────────────────────────────── 8 secrets · 27 places
+   CRITICAL  Postgres password  ****                                         ×7
+             acme-api/.claude/settings.local.json:5  committed to git
+             › Bash(PGPASSWORD=**** psql -h db.acme.internal -U app -c 'select…
+             no known token format: prefix scanners miss this
+   CRITICAL  Bearer token  _i8K****42                                        ×2
+             acme-api/.claude/settings.local.json:6  committed to git
+             › Bash(curl -s -H "Authorization: Bearer _i8K****42" https://api.…
+             no known token format: prefix scanners miss this
+   HIGH      Stripe secret key  sk_live_UWII****k7                           ×5
+             acme-api/.mcp.json:11  untracked, not ignored
+             also in Codex CLI
+   MEDIUM    GitHub token  ghp_MWSh****rq                                    ×4
+             ~/.claude/…/-Users-dev-acme-api/0c6e9f2a….jsonl:9  transcript
+   MEDIUM    OpenAI API key  sk-proj-9j0A****Li                              ×3
+             ~/.claude/…/-Users-dev-acme-api/0c6e9f2a….jsonl:3  transcript
+   MEDIUM    Supabase service_role key  eyJhbGc****7V                        ×3
+             ~/.claude/…/-Users-dev-acme-api/0c6e9f2a….jsonl:3  transcript
+   MEDIUM    Anthropic API key  sk-ant-api03-ehLQ****AA
+             ~/.claude/history.jsonl:2  prompt history
+   LOW       Bearer token  lin_****N0                                        ×2
+             ~/.claude.json:19  MCP config
+             also in Codex CLI
+
+  Codex CLI ───────────────────────────────────────────── 3 secrets · 3 places
+   MEDIUM    AWS access key ID  AKIAXOR****I
+             ~/.codex/…/2026/11/30/rollout-2026-11-30….jsonl:2  transcript
+   MEDIUM    AWS secret access key  f7ry****CL
+             ~/.codex/…/2026/11/30/rollout-2026-11-30….jsonl:2  transcript
+   MEDIUM    MySQL password (-p)  ****
+             ~/.codex/history.jsonl:1  prompt history
+
+  Gemini CLI ───────────────────────────────────────────── 1 secret · 2 places
+   MEDIUM    Slack token  xoxb-7828****vr                                    ×2
+             ~/.gemini/…/session-2026-11-28T10-02-4e1a.json:15  transcript
+
+  Cursor ────────────────────────────────────────────────── 1 secret · 1 place
+   LOW       Token (--access-token)  sbp_****b6
+             ~/.cursor/mcp.json:9  MCP config
+
+  ────────────────────────────────────────────────────────────────────────────
+  33 secrets across 4 agents · 13 unique · 2 already in git
+  Rotate these first: Postgres password, Bearer token, Stripe secret key
+  Next: npx looselips fix  (backs up first, then redacts transcripts and allow-rules)
+  Not scanned: Cursor and Windsurf chat databases, aider, opencode, Copilot CLI, shell history (see docs/coverage.md)
+
