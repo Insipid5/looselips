@@ -11,3 +11,5 @@ export { buildDemo, DEMO_NOW } from './demo.js';
 export { renderPretty, useColor, shortPath } from './report/pretty.js';
 export { renderJson } from './report/json.js';
 export { renderMarkdown } from './report/markdown.js';
+export { renderSarif } from './report/sarif.js';
+export { walkHistory, isShallow, pushedCommits, HISTORY_PATHSPECS } from './history.js';

@@ -35,6 +35,10 @@ test('parseArgs reads options and rejects bad values', () => {
   assert.throws(() => parseArgs(['--wat']), /unknown option/);
   assert.throws(() => parseArgs(['a', 'b']), /at most one/);
   assert.throws(() => parseArgs(['--json', '--md']), /one of/);
+  assert.throws(() => parseArgs(['--json', '--sarif']), /one of/);
+  assert.equal(parseArgs(['--sarif']).sarif, true);
+  assert.equal(parseArgs([]).history, true);
+  assert.equal(parseArgs(['--no-history']).history, false);
   assert.throws(() => parseArgs(['--no-home', '--no-repo']), /nothing/);
   assert.throws(() => parseArgs(['--home']), /needs a value/);
 });
@@ -124,4 +128,14 @@ test('exit codes: 0 clean, 1 findings, 2 errors', () => {
   assert.equal(run(['--nope']).status, 2);
   assert.equal(run([path.join(dir, 'missing')]).status, 2);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('--demo --sarif: valid SARIF 2.1.0 on stdout, masked, exit 1; --no-history drops the history finding', () => {
+  const r = run(['--demo', '--sarif']);
+  assert.equal(r.status, 1, r.stderr);
+  const s = JSON.parse(r.stdout);
+  assert.equal(s.version, '2.1.0');
+  assert.ok(s.runs[0].results.some((x) => x.properties.exposure === 'git-history'));
+  const nh = JSON.parse(run(['--demo', '--json', '--no-history']).stdout);
+  assert.ok(!nh.findings.some((f) => f.exposure === 'git-history'));
 });
