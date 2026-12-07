@@ -153,7 +153,7 @@ export async function scan(options = {}) {
     repoName,
     findings,
     summary: Object.freeze(summary),
-    stats: Object.freeze({ files: state.files, bytes: state.bytes, durationMs: Date.now() - t0, ...(history ? { historyCommits: history.commits } : {}) }),
+    stats: Object.freeze({ files: state.files, bytes: state.bytes, durationMs: Date.now() - t0, ...(history ? { historyCommits: history.commits } : {}), ...(history && history.error ? { historyChecked: false } : {}) }),
     skipped: Object.freeze(state.skipped.map((s) => Object.freeze(s))),
     errors: Object.freeze(state.errors),
     ignored: Object.freeze({ files: ignore.counts.files, findings: ignore.counts.findings, sources: Object.freeze(ignore.sources) }),

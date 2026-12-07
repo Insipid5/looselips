@@ -96,7 +96,8 @@ export function renderPretty(result, o = {}) {
   L.push('');
 
   if (!findings.length) {
-    L.push(`  ${c.green('No leaked secrets found.')} ${c.gray(`Checked ${coverageLine(result)}.`)}`);
+    const noHist = stats.historyChecked === false ? c.yellow(' Git history not checked (see the warning below).') : '';
+    L.push(`  ${c.green('No leaked secrets found.')}${noHist} ${c.gray(`Checked ${coverageLine(result)}.`)}`);
     L.push(...footer(result, c, width));
     L.push('');
     return L.join('\n') + '\n';

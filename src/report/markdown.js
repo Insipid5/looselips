@@ -17,7 +17,7 @@ export function renderMarkdown(result) {
   L.push(`Read ${plural(stats.files, 'file')} (${fmtBytes(stats.bytes)}). Sent nothing. Changed nothing. looselips ${result.version}.`);
   L.push('');
   if (!findings.length) {
-    L.push('No leaked secrets found.');
+    L.push(stats.historyChecked === false ? 'No leaked secrets found. Git history not checked (git could not read it).' : 'No leaked secrets found.');
   } else {
     L.push(`**${plural(summary.unique, 'secret')} in ${plural(summary.occurrences, 'place')} across ${plural(summary.agents, 'agent')} · ${summary.committed ? `${summary.committed} in git` : 'none in git'}${summary.pushed ? ` · ${summary.pushed} pushed` : ''}**`);
     L.push('');

@@ -119,7 +119,8 @@ export function walkHistory(root, onLine, o = {}) {
     );
   } catch (e) {
     const big = e && (e.code === 'ENOBUFS' || /maxBuffer/i.test(String(e.message)));
-    const msg = big ? 'git history of agent files is over 256 MB; history not scanned' : `git log failed: ${sanitize(String(e && e.message).split('\n')[0])}`;
+    const why = String((e && (String(e.stderr || '').trim() || e.message)) || 'unknown error').split('\n')[0].replace(/^fatal: /, '');
+    const msg = big ? 'git history of agent files is over 256 MB; history not scanned' : `git history could not be read (git log failed: ${sanitize(why.slice(0, 120))})`;
     return { commits: 0, truncated: false, error: msg };
   }
   let commit = null;

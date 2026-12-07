@@ -269,6 +269,23 @@ test('walkHistory reports a git failure as an error, not a crash', () => {
   const dir = tmpdir();
   const res = walkHistory(dir, () => {}, { gitOpts: { env: gitEnv(dir) } });
   assert.equal(res.commits, 0);
-  assert.match(res.error, /git log failed/);
+  assert.match(res.error, /^git history could not be read \(git log failed: .{1,120}\)$/);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a history git cannot read: a short warning, and the clean line says history was not checked', async () => {
+  const t = newRepo();
+  write(path.join(t.repo, '.mcp.json'), '{"mcpServers":{}}\n');
+  t.g('add', '.');
+  t.g('commit', '-qm', 'one');
+  const oid = t.g('rev-parse', 'HEAD:.mcp.json').trim();
+  fs.rmSync(path.join(t.repo, '.git', 'objects', oid.slice(0, 2), oid.slice(2)), { force: true });
+  const r = await scan({ path: t.repo, includeHome: false, gitEnv: t.env });
+  assert.equal(r.findings.length, 0);
+  const err = r.errors.find((e) => e.startsWith('git history could not be read'));
+  assert.ok(err && err.length < 200, String(r.errors));
+  assert.equal(r.stats.historyChecked, false);
+  assert.match(renderPretty(r), /No leaked secrets found\. Git history not checked/);
+  assert.match(renderMarkdown(r), /Git history not checked/);
+  t.cleanup();
 });
