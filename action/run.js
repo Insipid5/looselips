@@ -16,6 +16,7 @@ import { exitCodeFor } from '../src/cli.js';
 import { renderPretty } from '../src/report/pretty.js';
 import { renderMarkdown } from '../src/report/markdown.js';
 import { renderSarif } from '../src/report/sarif.js';
+import { ignoredLine } from '../src/text.js';
 import { SEVERITIES, EXPOSURE_LABEL } from '../src/sources.js';
 import { sanitize } from '../src/text.js';
 
@@ -75,6 +76,9 @@ export async function runAction(env = process.env, io = { stdout: process.stdout
     const msg = `${sanitize(f.title)} ${sanitize(f.masked)}: ${sanitize(where)}. Found in ${f.occurrences} place(s). Rotate it first, then remove it. id ${f.id}`;
     out(`::${KIND[f.severity] || 'warning'} file=${escProp(sanitize(rel))},line=${loc.line},col=${loc.column},title=${escProp(title)}::${escData(msg)}\n`);
   }
+
+  const hidden = ignoredLine(result);
+  if (hidden) out(`::warning title=looselips: .looselipsignore in use::${escData(`${hidden}. Check that a pull request did not add these entries.`)}\n`);
 
   if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, renderMarkdown(result) + '\n');
   if (sarifFile) {

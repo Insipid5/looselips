@@ -145,6 +145,7 @@ export function renderSarif(result) {
           schemaVersion: result.schemaVersion,
           homeFindingsOmitted: omitted,
           skipped: result.skipped.length,
+          ...(result.ignored ? { ignored: { files: result.ignored.files, findings: result.ignored.findings, sources: result.ignored.sources.map((x) => sanitize(x)) } } : {}),
           errors: result.errors.map((e) => sanitize(e)),
         },
       },

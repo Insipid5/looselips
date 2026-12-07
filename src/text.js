@@ -109,3 +109,11 @@ export function fmtBytes(n) {
 export function plural(n, one, many = one + 's') {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+/** "3 files and 2 secrets hidden by repo/.looselipsignore", or null when nothing was hidden. */
+export function ignoredLine(result) {
+  const ig = result && result.ignored;
+  if (!ig || (!ig.files && !ig.findings)) return null;
+  const what = [ig.files ? plural(ig.files, 'file') : '', ig.findings ? plural(ig.findings, 'secret') : ''].filter(Boolean).join(' and ');
+  return `${what} hidden by ${ig.sources.map((x) => sanitize(x)).join(', ') || '.looselipsignore'}`;
+}

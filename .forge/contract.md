@@ -37,6 +37,7 @@ ScanResult (deep-frozen; safe to JSON.stringify, contains no secret):
   stats: { files, bytes, durationMs, historyCommits? },   // historyCommits only when history was scanned
   skipped: [{ path, display, reason: 'too-large'|'binary'|'unreadable'|'symlink', bytes? }],
   errors: string[],                    // sanitized one-liners (e.g. git failed)
+  ignored: { files, findings, sources: string[] },  // what .looselipsignore files hid (display paths of the files in force)
   sources: [{ id, files }],            // e.g. 'claude-code:transcripts', 'repo:cursor'
   notScanned: string[],
 }

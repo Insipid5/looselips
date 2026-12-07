@@ -80,6 +80,21 @@ test('action: annotations, job summary, SARIF file and outputs from one scan; ex
   }
 });
 
+test('action: a .looselipsignore that hides findings raises a warning annotation', async () => {
+  const t = fixture();
+  try {
+    write(path.join(t.ws, '.looselipsignore'), '**\n');
+    const out = path.join(t.dir, 'out');
+    fs.writeFileSync(out, '');
+    const io = sink();
+    const code = await runAction({ GITHUB_WORKSPACE: t.ws, GITHUB_OUTPUT: out, INPUT_PATH: '.', INPUT_FAIL_ON: 'high', INPUT_HISTORY: 'true' }, { stdout: io });
+    assert.equal(code, 0);
+    assert.match(io.text, /^::warning title=looselips: \.looselipsignore in use::2 files hidden by ws\/\.looselipsignore\./m);
+  } finally {
+    t.restore();
+  }
+});
+
 test('action: history off and fail-on never give exit 0; bad fail-on and a shallow clone give exit 2', async () => {
   const t = fixture();
   try {

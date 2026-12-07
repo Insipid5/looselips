@@ -233,7 +233,7 @@ npx looselips [scan] [path]   scan your agent folders and the project at path (d
 -q, --quiet           no progress line
 ```
 
-**False positive?** Add a line to `.looselipsignore` in the repo root: the finding's id from the report or `--json` (`rule:fingerprint`), a bare 8-character fingerprint, or a path glob such as `~/.claude/projects/old-*/**`. `#` starts a comment. Inline "allow" comments are not supported on purpose: agents copy them around.
+**False positive?** Add a line to `.looselipsignore` in the repo root: the finding's id from the report or `--json` (`rule:fingerprint`), a bare 8-character fingerprint, or a path glob such as `~/.claude/projects/old-*/**`. `#` starts a comment. Inline "allow" comments are not supported on purpose: agents copy them around. Path globs in a project's `.looselipsignore` only apply to files in that project; to skip home-folder paths, put the glob in `~/.looselipsignore`. Every report says how many files and secrets an ignore file hid, and the Action raises a warning when one hid anything.
 
 Don't have npm? Clone this repo and run `node bin/looselips.js --demo`. It needs Node 18 or newer and git.
 

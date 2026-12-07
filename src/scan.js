@@ -31,7 +31,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', 'vendor', 'dis
  * @property {boolean} [includeHome]   default true
  * @property {boolean} [includeRepo]   default true
  * @property {number}  [maxFileBytes]  files larger than this are skipped and reported (default 50 MB)
- * @property {string}  [ignoreFile]    default <root>/.looselipsignore
+ * @property {string}  [ignoreFile]    default <root>/.looselipsignore (its path globs apply to project files only; ~/.looselipsignore is read too)
  * @property {object}  [gitEnv]        extra env for git (tests / demo isolation)
  * @property {number}  [now]           ms epoch used for JWT expiry (default Date.now())
  * @property {boolean} [history]       scan the git history of agent files (default true; needs includeRepo)
@@ -58,15 +58,15 @@ export async function scan(options = {}) {
     root = repoRoot(target, gitOpts);
     repoName = path.basename(root || target);
   }
-  const ignore = loadIgnore(options.ignoreFile || path.join(root || target, '.looselipsignore'));
   const display = makeDisplay({ home, root: root || target, repoName });
+  const ignore = loadIgnores({ options, home, base: root || target, display });
 
   const scanOne = (file, meta) => {
     const real = safeReal(file);
     if (!real || state.seen.has(real)) return;
     state.seen.add(real);
     const shown = display(file);
-    if (ignore.skipPath(shown)) return;
+    if (ignore.skipPath(shown, file)) return;
     scanFile(file, { ...meta, display: shown }, state, { maxFileBytes, now });
     if (options.onFile) options.onFile(file, { ...meta, display: shown });
     const key = meta.sourceId;
@@ -136,6 +136,7 @@ export async function scan(options = {}) {
     stats: Object.freeze({ files: state.files, bytes: state.bytes, durationMs: Date.now() - t0, ...(history ? { historyCommits: history.commits } : {}) }),
     skipped: Object.freeze(state.skipped.map((s) => Object.freeze(s))),
     errors: Object.freeze(state.errors),
+    ignored: Object.freeze({ files: ignore.counts.files, findings: ignore.counts.findings, sources: Object.freeze(ignore.sources) }),
     sources: Object.freeze([...state.sources].map(([id, files]) => Object.freeze({ id, files }))),
     notScanned: NOT_SCANNED,
   });
@@ -158,7 +159,7 @@ function scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCo
         curKey = key;
         const file = path.join(root, ...e.rel.split('/'));
         const shown = display(file);
-        if (ignore.skipPath(shown)) {
+        if (ignore.skipPath(shown, file)) {
           cur = null;
           return;
         }
@@ -191,6 +192,46 @@ function scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCo
   if (res.error) state.errors.push(res.error);
   if (res.truncated) state.errors.push(`git history: stopped after ${res.commits} commits that touch agent files`);
   return res;
+}
+
+/**
+ * The ignore files in force, and how much they hid (reported in every format: an ignore file
+ * must never silence a scan without saying so).
+ *  - the project's .looselipsignore (or --ignore-file): ids and fingerprints apply everywhere,
+ *    path globs only to files inside the project, so a cloned repo cannot hide your home folder
+ *  - ~/.looselipsignore: the user's own; its globs apply everywhere
+ */
+function loadIgnores({ options, home, base, display }) {
+  const list = [];
+  const projectFile = path.resolve(options.ignoreFile || path.join(base, '.looselipsignore'));
+  const inside = (abs, dir) => {
+    const a = path.resolve(abs);
+    return a === dir || a.startsWith(dir + path.sep);
+  };
+  const baseN = path.resolve(base);
+  list.push({ ign: loadIgnore(projectFile), file: projectFile, pathOk: options.ignoreFile ? () => true : (abs) => inside(abs, baseN) });
+  const homeFile = path.join(home, '.looselipsignore');
+  if (options.includeHome !== false && homeFile !== projectFile) list.push({ ign: loadIgnore(homeFile), file: homeFile, pathOk: () => true });
+  const used = list.filter((x) => x.ign.entries > 0);
+  const counts = { files: 0, findings: 0 };
+  const hidden = new Set();
+  return {
+    counts,
+    sources: used.map((x) => display(x.file)),
+    skipPath(shown, abs) {
+      const hit = used.some((x) => x.pathOk(abs) && x.ign.skipPath(shown));
+      if (hit && !hidden.has(shown)) {
+        hidden.add(shown);
+        counts.files++;
+      }
+      return hit;
+    },
+    suppress(f) {
+      const hit = used.some((x) => x.ign.suppress(f));
+      if (hit) counts.findings++;
+      return hit;
+    },
+  };
 }
 
 function safeReal(p) {

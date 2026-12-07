@@ -3,7 +3,7 @@
 // masked and sanitized (no control characters from paths or context).
 
 import { AGENTS, EXPOSURE_SEVERITY, severityRank } from '../sources.js';
-import { fmtBytes, plural, sanitize } from '../text.js';
+import { fmtBytes, plural, sanitize, ignoredLine } from '../text.js';
 
 const ESC = '\x1b[';
 const INDENT = ' '.repeat(13);
@@ -151,6 +151,8 @@ function footer(result, c) {
     const why = Object.entries(by).map(([r, n]) => `${n} ${r === 'too-large' ? 'over the size cap' : r}`).join(', ');
     L.push(`  ${c.yellow(`${plural(result.skipped.length, 'file')} skipped: ${why}.`)} ${c.gray('Listed in --json.')}`);
   }
+  const hidden = ignoredLine(result);
+  if (hidden) L.push(`  ${c.yellow(`${hidden}.`)}`);
   for (const e of result.errors) L.push(`  ${c.yellow('warning:')} ${sanitize(e)}`);
   L.push(`  ${c.gray(`Not scanned: ${result.notScanned.join(', ')} (see docs/coverage.md)`)}`);
   return L;

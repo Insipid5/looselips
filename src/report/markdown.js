@@ -2,7 +2,7 @@
 // paths and context are sanitized and escaped so a hostile repo cannot inject markup.
 
 import { AGENTS, EXPOSURE_LABEL } from '../sources.js';
-import { fmtBytes, plural, sanitize } from '../text.js';
+import { fmtBytes, plural, sanitize, ignoredLine } from '../text.js';
 
 const esc = (s) => sanitize(s).replace(/[|`*_<>\[\]\\]/g, (ch) => '\\' + ch);
 const code = (s) => '`' + sanitize(s).replace(/`/g, "'") + '`';
@@ -46,6 +46,11 @@ export function renderMarkdown(result) {
     L.push('');
     L.push(`## Skipped (${result.skipped.length})`);
     for (const s of result.skipped) L.push(`- ${code(s.display)}: ${esc(s.reason)}`);
+  }
+  const hidden = ignoredLine(result);
+  if (hidden) {
+    L.push('');
+    L.push(`**${esc(hidden)}.**`);
   }
   L.push('');
   L.push(`Not scanned: ${esc(result.notScanned.join(', '))}.`);

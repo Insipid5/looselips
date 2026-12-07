@@ -176,6 +176,33 @@ test('.looselipsignore suppresses a finding by id and skips paths by glob', asyn
   write(path.join(proj, '.looselipsignore'), `# accepted\n${gh.id}\nproj/sub/**\n`);
   const second = await scan({ path: proj, includeHome: false });
   assert.deepEqual(second.findings.map((x) => x.rule), ['stripe-secret-key']);
+  assert.deepEqual(second.ignored, { files: 1, findings: 1, sources: ['proj/.looselipsignore'] });
+  assert.match(renderPretty(second), /1 file and 1 secret hidden by proj\/\.looselipsignore\./);
+  assert.match(renderMarkdown(second), /1 file and 1 secret hidden by proj\/\.looselipsignore/);
+  assert.deepEqual(JSON.parse(renderJson(second)).ignored.findings, 1);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a project .looselipsignore of `**` cannot hide the home folder, and says what it hid', async () => {
+  const dir = tmpdir();
+  const proj = path.join(dir, 'proj');
+  const home = path.join(dir, 'home');
+  const f = makeFaker(17);
+  write(path.join(proj, '.mcp.json'), JSON.stringify({ env: { GITHUB_TOKEN: f.github() } }));
+  write(path.join(home, '.claude', 'history.jsonl'), JSON.stringify({ display: `export STRIPE_KEY=${f.stripe()}` }) + '\n');
+  write(path.join(proj, '.looselipsignore'), '**\n');
+  const r = await scan({ path: proj, home, env: {} });
+  assert.deepEqual(r.findings.map((x) => x.rule), ['stripe-secret-key'], 'home finding still reported');
+  assert.equal(r.ignored.files, 1);
+  const quiet = await scan({ path: proj, includeHome: false });
+  assert.equal(quiet.findings.length, 0);
+  assert.match(renderPretty(quiet), /No leaked secrets found/);
+  assert.match(renderPretty(quiet), /1 file hidden by proj\/\.looselipsignore\./);
+  // the user's own ~/.looselipsignore may hide home paths
+  write(path.join(home, '.looselipsignore'), '~/.claude/history.jsonl\n');
+  const mine = await scan({ path: proj, home, env: {} });
+  assert.equal(mine.findings.length, 0);
+  assert.deepEqual(mine.ignored.sources, ['proj/.looselipsignore', '~/.looselipsignore']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
