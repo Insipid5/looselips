@@ -21,7 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { scan, scanFile } from './scan.js';
-import { detectLine } from './detect.js';
+import { detectLine, LINE_PREFIX, LINE_SUFFIX } from './detect.js';
 import { mask, fingerprint } from './mask.js';
 import { maskRuns } from './findings.js';
 import { repoRoot, git } from './git.js';
@@ -196,7 +196,19 @@ export function planRedaction(file, meta, fps, { now, force = false, wallNow = D
     while (len > 0 && i < lines.length) {
       const avail = lines[i].s.length - s;
       const take = Math.min(len, avail);
-      if (take > 0) push(i, { start: s, end: s + take, fp, m, first });
+      if (take > 0) {
+        let a = s;
+        let b = s + take;
+        if (m.rule === 'private-key' && (!first || b === lines[i].s.length)) {
+          // a key over several lines: keep each line's copy prefix (`  12→`, `> `, `"`) and
+          // suffix (`",`), so a quoted or JSON-array copy stays valid
+          const line = lines[i].s;
+          const pre = first ? '' : LINE_PREFIX.exec(line.slice(a))[0];
+          if (/[^A-Za-z0-9+/=\s]/.test(pre)) a = Math.min(b, a + pre.length); // `+` may be key material
+          if (b === line.length) b = Math.max(a, a + LINE_SUFFIX.exec(line.slice(a, b)).index);
+        }
+        if (b > a) push(i, { start: a, end: b, fp, m, first });
+      }
       len -= take + 1; // + the newline the scan joined with
       first = false;
       i++;
@@ -231,6 +243,8 @@ export function planRedaction(file, meta, fps, { now, force = false, wallNow = D
   }
   if (!count) return base;
   const next = joinLines(bom, newLines);
+  const left = keyRemains(diff, next);
+  if (left) return { ...base, skip: `another copy of this key remains at line ${left}; left untouched (redact it by hand, then rerun)` };
   if (isJson && !isJsonl) {
     const strip = (t) => (t.charCodeAt(0) === 0xfeff ? t.slice(1) : t);
     if (!parses(strip(r.text))) return { ...base, skip: 'not valid JSON before the change; left untouched' };
@@ -255,8 +269,10 @@ export function pemSpanEnd(text, from, end) {
   const m = PEM_END_RE.exec(text);
   if (m && m.index - end <= PEM_MAX) {
     const between = text.slice(end, m.index);
-    // base64, whitespace, escapes, and PEM header lines (Proc-Type: 4,ENCRYPTED); never another marker
-    if (!between.includes('-----') && /^[A-Za-z0-9+/=\s\\:,.\-]*$/.test(between)) return m.index + m[0].length;
+    // Only key material in between: every line (real or escaped newlines) is base64, blank, or
+    // a PEM/PGP header (Proc-Type: 4,ENCRYPTED), once a copy's line prefix (`12→`, `> `, `"`)
+    // and suffix (`",`) are removed. Never another marker, never prose.
+    if (!between.includes('-----') && between.split(/\r?\n|(?:\\+r)?\\+n|\\*"[ \t]*,[ \t]*(?=\\*")/).every(keyLine)) return m.index + m[0].length;
   }
   let j = end;
   while (j < text.length && j - end < PEM_MAX) {
@@ -269,6 +285,45 @@ export function pemSpanEnd(text, from, end) {
   }
   while (j > end && /[\s]/.test(text[j - 1])) j--; // keep trailing whitespace / the newline
   return j;
+}
+
+/**
+ * After redaction, a 24-character piece of a redacted key body that is still in the file means
+ * another copy of the key in a shape the detector does not know. Returns its line number, or 0.
+ * Pieces from the first 64 body characters and pieces with "AA" (length fields, shared by every
+ * key of a type) are not used.
+ */
+function keyRemains(diff, next) {
+  const pieces = new Set();
+  let body = 0; // body characters seen in the current key copy
+  for (const d of diff) {
+    for (const sp of d.spans) {
+      if (sp.m.rule !== 'private-key') continue;
+      if (sp.first) body = 0;
+      const runs = d.old.slice(sp.start, sp.end).replace(/-----[A-Z0-9 ]+-----/g, ' ').replace(/\\+[nrt]/g, ' ').split(/[^A-Za-z0-9+/=]+/);
+      for (const r of runs) {
+        for (let k = 0; k + 24 <= r.length; k += 24) {
+          const piece = r.slice(k, k + 24);
+          if (body + k >= 64 && !piece.includes('AA')) pieces.add(piece);
+        }
+        body += r.length;
+      }
+    }
+  }
+  let first = -1;
+  for (const p of pieces) {
+    const i = next.indexOf(p);
+    if (i >= 0 && (first < 0 || i < first)) first = i;
+  }
+  return first < 0 ? 0 : countNl(next.slice(0, first)) + 1;
+}
+
+const PEM_HEADER = /^(?:Proc-Type|DEK-Info|Comment|Version|Hash|Charset)[ \t]*:[^]*$/i;
+function keyLine(line) {
+  const p = LINE_PREFIX.exec(line)[0].length;
+  const rest = line.slice(p);
+  const core = rest.slice(0, LINE_SUFFIX.exec(rest).index);
+  return /^[A-Za-z0-9+/=]*$/.test(core) || PEM_HEADER.test(core);
 }
 
 function mergeSpans(list) {

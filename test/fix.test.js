@@ -520,6 +520,48 @@ test('fix redacts a whole private key (every body line, through END) in .jsonl, 
   assert.equal(again.findings.length, 0);
 });
 
+test('a key copied with a per-line prefix (arrow numbers, > quote, JSON array of lines) is found and fully redacted', async () => {
+  const dir = tmpdir('looselips-pem-');
+  const home = path.join(dir, 'home');
+  const f = makeFaker(4545);
+  const [a, b, c, d] = [f.pem(), f.pem(), f.pem(1624, 'OPENSSH'), f.pem(1624, 'EC')];
+  const arrow = (k) => k.text.split('\n').map((l, i) => `${String(i + 1).padStart(6)}→${l}`).join('\n');
+  const quote = (k) => k.text.split('\n').map((l) => `> ${l}`).join('\n');
+  // one transcript line holds a raw copy and an arrow-numbered copy of the same key
+  const jsonl = path.join(home, '.claude', 'projects', '-p', 's.jsonl');
+  write(jsonl, [JSON.stringify({ content: `first\n${a.text}\n` }), JSON.stringify({ content: `raw:\n${b.text}\nread:\n${arrow(b)}\n` }), ''].join('\n'));
+  const md = path.join(home, '.claude', 'paste-cache', 'quote.txt');
+  write(md, `> here\n${quote(c)}\n> end\n`);
+  const arr = path.join(home, '.gemini', 'tmp', 'h', 'chats', 'session.json');
+  write(arr, JSON.stringify({ lines: d.text.split('\n') }, null, 2) + '\n');
+  age(home);
+  const scanOptions = { path: dir, home, env: {}, includeRepo: false };
+  const r = await scan(scanOptions);
+  assert.equal(r.findings.filter((x) => x.rule === 'private-key').length, 4, 'all four keys found');
+  const outcome = applyFix(await planFix({ scanOptions }), { home, version: 'test' });
+  assert.equal(outcome.failed.length, 0);
+  const after = [jsonl, md, arr].map((p) => fs.readFileSync(p, 'utf8')).join('\n');
+  for (const k of [a, b, c, d]) for (let i = 0; i + 16 <= k.body.length; i += 4) assert.ok(!after.includes(k.body.slice(i, i + 16)), `no 16-char piece survives (offset ${i})`);
+  for (const l of fs.readFileSync(jsonl, 'utf8').split('\n')) if (l) JSON.parse(l);
+  JSON.parse(fs.readFileSync(arr, 'utf8'));
+  assert.equal((await scan(scanOptions)).findings.length, 0);
+});
+
+test('fix refuses to call a file done while another copy of a redacted key is still in it', async () => {
+  const dir = tmpdir('looselips-pem-');
+  const home = path.join(dir, 'home');
+  const k = makeFaker(4646).pem();
+  const odd = k.text.split('\n').map((l) => `;; ${l}`).join('\n'); // a prefix the detector does not know
+  const plain = path.join(home, '.claude', 'paste-cache', 'paste.txt');
+  write(plain, `${k.text}\n${odd}\n`);
+  age(home);
+  const before = fs.readFileSync(plain, 'utf8');
+  const plan = await planFix({ scanOptions: { path: dir, home, env: {}, includeRepo: false } });
+  assert.match(renderFix(plan, { dryRun: true, home }), /another copy of this key remains at line \d+/);
+  applyFix(plan, { home, version: 'test' });
+  assert.equal(fs.readFileSync(plain, 'utf8'), before, 'file left untouched');
+});
+
 test('a key body left without its BEGIN line (cut, or half-redacted) is still reported, and fix removes it', async () => {
   const dir = tmpdir('looselips-pem-');
   const home = path.join(dir, 'home');

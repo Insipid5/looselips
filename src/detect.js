@@ -48,6 +48,7 @@ export function detectText(raw, opts = {}) {
       found.push({ rule: rule.id, title: t ? t[0] : rule.title, provider: t ? t[1] : rule.provider, kind: 'provider', secret, prefix, start, end: start + secret.length });
     }
   }
+  prefixedPem(text, found);
   pemTails(text, found);
   urlCredentials(text, found);
   authorizationHeaders(text, found);
@@ -94,6 +95,66 @@ function pemTails(text, found) {
     const prefix = m[0];
     found.push({ rule: 'private-key', title: 'Private key', provider: 'ssh-pgp', kind: 'provider', secret: prefix + '\n' + body.slice(-64), prefix, start: b, end: m.index + m[0].length });
   }
+}
+
+// A per-line prefix in front of a copied key: `  12→` / `12:` / `12|` line numbers, Markdown
+// `> ` quotes, diff/list markers, and pretty-printed JSON arrays of lines (`  "MIIE...",`).
+// Exported for fix.js, which checks the same shapes between a key's first lines and its END.
+export const LINE_PREFIX = /^(?:[ \t]|\\+t)*(?:\[?(?:[ \t]|\\+t)*\\*"|\d{1,7}(?:[ \t]|\\+t)*(?:→|[:|]|\t|\\+t)|(?:(?:[>|#*+]|-(?!-))(?:[ \t]|\\+t)?)+)?(?:[ \t]|\\+t)*/;
+export const LINE_SUFFIX = /(?:[ \t]|\\+[rnt])*(?:\\*")?(?:[ \t]|\\+t)*[,\]]?(?:[ \t\r]|\\+[rt])*$/;
+const PEM_BEGIN = /-----BEGIN (?:[A-Z0-9]+ ){0,2}PRIVATE KEY(?: BLOCK)?-----/g;
+
+/**
+ * A private key whose lines carry a prefix (numbered Read output, a quoted copy, a JSON array of
+ * lines): the provider rule runs again on a view with each line's prefix and suffix removed, and
+ * the match is mapped back to the original text. Only BEGIN lines no other match covers.
+ */
+function prefixedPem(text, found) {
+  if (!text.includes('-----BEGIN') || !text.includes('PRIVATE KEY')) return;
+  const covered = (i) => found.some((f) => f.rule === 'private-key' && f.start <= i && i < f.end);
+  PEM_BEGIN.lastIndex = 0;
+  let m;
+  let todo = false;
+  while ((m = PEM_BEGIN.exec(text))) if (!covered(m.index)) todo = true;
+  if (!todo) return;
+  // The view: lines split at real newlines and at `", "` between array items.
+  let view = '';
+  const map = [];
+  const pieces = /\n|"[ \t]*,[ \t]*(?=")/g;
+  let at = 0;
+  const addLine = (from, to) => {
+    let line = text.slice(from, to);
+    const p = LINE_PREFIX.exec(line)[0].length;
+    const sfx = LINE_SUFFIX.exec(line.slice(p));
+    const end = p + (sfx ? sfx.index : line.length - p);
+    for (let k = from + p; k < from + end; k++) {
+      view += text[k];
+      map.push(k);
+    }
+  };
+  let pm;
+  while ((pm = pieces.exec(text))) {
+    addLine(at, pm.index);
+    view += '\n';
+    map.push(pm.index);
+    at = pm.index + pm[0].length;
+  }
+  addLine(at, text.length);
+  map.push(text.length);
+  const rule = PROVIDER_RULES[0];
+  rule.re.lastIndex = 0;
+  while ((m = rule.re.exec(view))) {
+    const secret = m[1];
+    const vs = m.index + m[0].indexOf(secret);
+    const start = map[vs];
+    if (covered(start)) continue;
+    const prefix = rule.prefix(secret);
+    if (!rule.validate(secret, prefix)) continue;
+    const end = map[vs + secret.length - 1] + 1;
+    const norm = prefix + '\n' + secret.slice(prefix.length).replace(/\s/g, '').slice(0, 64);
+    found.push({ rule: rule.id, title: rule.title, provider: rule.provider, kind: 'provider', secret: norm, prefix, start, end });
+  }
+  rule.re.lastIndex = 0;
 }
 
 /** A token-shaped run inside a longer base64 blob (images, integrity hashes) is not a token. */
