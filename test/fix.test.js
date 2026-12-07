@@ -454,3 +454,38 @@ test('shq quotes what a shell would split', () => {
   assert.equal(shq("my dir/it's.json"), `'my dir/it'\\''s.json'`);
   assert.equal(shq('-x'), "'-x'");
 });
+
+test('a closed stdout (| head) neither prints a stack trace nor stops fix from writing', async () => {
+  const { spawn } = await import('node:child_process');
+  const h = fakeHome();
+  const f = makeFaker(21);
+  const gh = f.github();
+  const file = path.join(h.home, '.claude', 'projects', 'p', 's.jsonl');
+  write(file, JSON.stringify({ type: 'user', message: { content: `token ${gh}` } }) + '\n');
+  age(h.home);
+  const child = spawn(process.execPath, [BIN, 'fix', '--yes', '--no-repo', '--home', h.home, h.proj], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, HOME: h.home } });
+  child.stdout.destroy();
+  let err = '';
+  child.stderr.on('data', (d) => (err += d));
+  await new Promise((resolve) => child.on('close', resolve));
+  assert.ok(!/EPIPE|\n\s+at /.test(err), err);
+  const txt = fs.readFileSync(file, 'utf8');
+  assert.ok(!txt.includes(gh));
+  assert.match(txt, /\[REDACTED:looselips:[0-9a-f]{8}\]/);
+  fs.rmSync(h.dir, { recursive: true, force: true });
+});
+
+test('an in-use allow-rule file is listed once under "Not changed", with the right reason', async () => {
+  const h = fakeHome();
+  const f = makeFaker(22);
+  const pw = f.password(14);
+  const file = path.join(h.home, '.claude', 'settings.json');
+  write(file, `{\n  "permissions": {\n    "allow": [\n      "Bash(PGPASSWORD=${pw} psql -h db -U app)"\n    ]\n  }\n}\n`);
+  const plan = await planFix({ scanOptions: h.scanOptions });
+  const out = renderFix(plan, { home: h.home });
+  assert.equal(out.split('settings.json').length - 1, 1, out);
+  assert.match(out, /in use \(modified just now\)/);
+  assert.ok(!/report only/.test(out), out);
+  assert.equal(plan.reportOnly.length, 0);
+  fs.rmSync(h.dir, { recursive: true, force: true });
+});

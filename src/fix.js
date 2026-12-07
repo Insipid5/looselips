@@ -71,7 +71,7 @@ export async function planFix({ scanOptions = {}, force = false, wallNow = Date.
       if (c && (c.skip || c.count)) changes.push(c);
       const removed = new Set(c && !c.skip ? c.removed.flatMap((r) => r.fps) : []);
       const rest = locs.filter((l) => !removed.has(l.finding.fingerprint));
-      if (rest.length) reportOnly.push(reportEntry(file, meta, rest));
+      if (rest.length && !(c && c.skip)) reportOnly.push(reportEntry(file, meta, rest));
     } else if (locs.length) {
       reportOnly.push(reportEntry(file, meta, locs));
     }

@@ -157,7 +157,27 @@ export const COMMANDS = {
   backups: runBackups,
 };
 
+/** Wrap a stream so a failed write (a closed pipe: `| head`) is swallowed instead of thrown. */
+export function safeStream(stream) {
+  return new Proxy(stream, {
+    get(t, k) {
+      if (k === 'write') {
+        return (...a) => {
+          try {
+            return t.write(...a);
+          } catch {
+            return false;
+          }
+        };
+      }
+      const v = Reflect.get(t, k);
+      return typeof v === 'function' ? v.bind(t) : v;
+    },
+  });
+}
+
 export async function main(argv, io = { stdout: process.stdout, stderr: process.stderr, env: process.env }) {
+  io = { ...io, stdout: safeStream(io.stdout) };
   let o;
   try {
     o = parseArgs(argv);
