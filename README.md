@@ -174,7 +174,7 @@ jobs:
         with:
           fetch-depth: 0 # full history: leaks that were committed and later deleted are still there
 
-      - uses: Insipid5/looselips@v0
+      - uses: Insipid5/looselips@v0.1.0
         with:
           fail-on: high # critical, high, medium, low, info or never
           history: true # scan the git history of agent files

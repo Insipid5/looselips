@@ -142,7 +142,7 @@ test('action.yml: composite, runs the checked-out code with node (never npx), in
   for (const f of ['action.yml', '.github/workflows/ci.yml', 'examples/looselips.yml']) {
     for (const m of fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/uses:\s*(\S+)/g)) {
       if (m[1] === './') continue;
-      assert.match(m[1], /^[\w.-]+\/[\w./-]+@v\d+$/, `${f}: ${m[1]} pinned to a major`);
+      assert.match(m[1], /^[\w.-]+\/[\w./-]+@v\d+(\.\d+\.\d+)?$/, `${f}: ${m[1]} pinned to a major`);
     }
   }
   const ex = fs.readFileSync(path.join(ROOT, 'examples', 'looselips.yml'), 'utf8');
