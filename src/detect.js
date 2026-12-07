@@ -158,6 +158,7 @@ function keywordAssignments(text, found) {
     if ((quote === '"' || quote === "'") && text[p] === quote) p++;
     while (text[p] === ' ' || text[p] === '\t') p++;
     let sep = '';
+    const sepAt = p;
     if (text.startsWith(':=', p)) sep = ':=';
     else if (text.startsWith('=>', p)) sep = '=>';
     else if (text[p] === '=' || text[p] === ':') sep = text[p];
@@ -171,6 +172,7 @@ function keywordAssignments(text, found) {
     let value = v.value;
     if (/^\$\{|^\$\(|^\$[A-Za-z_]/.test(value)) continue;
     if (/^(bearer|basic|token)$/i.test(value)) continue; // handled by authorizationHeaders
+    if (!flag && !/["'`]/.test(text[v.start - 1] || '') && isCodeExpression(text, v, sep, sepAt)) continue;
     if (!passesGate(value, strength)) continue;
     found.push(
       ctx(flag ? 'cli-password' : 'keyword-assignment', {
@@ -184,6 +186,19 @@ function keywordAssignments(text, found) {
       })
     );
   }
+}
+
+/**
+ * An unquoted value that is code, not a secret: a call or an index (`getpass()`, `args[0]`), or
+ * a bare identifier without digits (`newPassword`, `hashed_password`) on the right of a spaced
+ * `=` or a `:`. Shell-style `NAME=value` (no spaces around `=`) keeps letter-only values.
+ */
+function isCodeExpression(text, v, sep, sepAt) {
+  const next = text[v.end];
+  if (next === '(' || next === '[') return true;
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(v.value) || /\d/.test(v.value)) return false;
+  const shell = sep === '=' && sepAt > 0 && !/\s/.test(text[sepAt - 1]) && !/\s/.test(text[sepAt + 1] || ' ');
+  return !shell;
 }
 
 const AUTH_RE = /(?<![A-Za-z0-9_-])(?:proxy-)?authorization["']?[ \t]*[:=][ \t]*["']?(bearer|token|basic)[ \t]+([A-Za-z0-9._~+\/=\-]{12,2048})/gi;
@@ -218,6 +233,8 @@ function urlCredentials(text, found) {
 }
 
 const MYSQL_RE = /(?<![A-Za-z0-9_-])(mysql|mysqldump|mysqladmin|mariadb|mariadb-dump|sshpass)\b[^\n|;&]{0,200}?[ \t]-p[ \t]*('[^'\n]{1,128}'|"[^"\n]{1,128}"|[^\s"'`;|&<>\-][^\s"'`;|&<>)]{2,127})/g;
+const SHORT_FLAG_RE = /(?<![A-Za-z0-9_-])(docker login|podman login|redis-cli)\b[^\n|;&]{0,200}?[ \t](-p|-a)[ \t]+('[^'\n]{1,128}'|"[^"\n]{1,128}"|[^\s"'`;|&<>\-][^\s"'`;|&<>)]{2,127})/g;
+const NETRC_RE = /(?<![A-Za-z0-9_-])machine[ \t]+\S+[ \t]+(?:login[ \t]+\S+[ \t]+)?password[ \t]+([^\s"'`]{3,256})/g;
 const CURL_USER_RE = /(?<![A-Za-z0-9_-])(?:-u|--user)[ \t]+["']?([^\s:"'@]{1,128}):([^\s"'@]{1,256})/g;
 
 function mysqlStyle(text, found) {
@@ -234,6 +251,32 @@ function mysqlStyle(text, found) {
       // sshpass -p needs a space-separated value; mysql needs it glued (-pSECRET)
       if (!passesGate(value, 'strong')) continue;
       found.push(ctx('cli-password', { title: m[1] === 'sshpass' ? 'SSH password (sshpass -p)' : 'MySQL password (-p)', provider: m[1] === 'sshpass' ? null : 'mysql', secret: value, strength: 'strong', start, end: start + value.length }));
+    }
+  }
+  if (/docker login|podman login|redis-cli/.test(text)) {
+    SHORT_FLAG_RE.lastIndex = 0;
+    let m;
+    while ((m = SHORT_FLAG_RE.exec(text))) {
+      if ((m[1] === 'redis-cli') !== (m[2] === '-a')) continue; // docker/podman: -p; redis-cli: -a
+      let value = m[3];
+      let start = m.index + m[0].length - value.length;
+      if (/^['"]/.test(value)) {
+        value = value.slice(1, -1);
+        start += 1;
+      }
+      if (!passesGate(value, 'strong')) continue;
+      const redis = m[1] === 'redis-cli';
+      found.push(ctx('cli-password', { title: redis ? 'Redis password (redis-cli -a)' : `Registry password (${m[1]} -p)`, provider: redis ? 'redis' : null, secret: value, strength: 'strong', start, end: start + value.length }));
+    }
+  }
+  if (text.includes('machine') && text.includes('password')) {
+    NETRC_RE.lastIndex = 0;
+    let m;
+    while ((m = NETRC_RE.exec(text))) {
+      const value = m[1];
+      if (!passesGate(value, 'strong')) continue;
+      const start = m.index + m[0].length - value.length;
+      found.push(ctx('keyword-assignment', { title: 'Password (.netrc)', secret: value, strength: 'strong', start, end: start + value.length }));
     }
   }
   if (/(^|\s)(-u|--user)[ \t]/.test(text) && text.includes(':')) {

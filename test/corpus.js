@@ -35,6 +35,16 @@ export function buildCorpus(seed = 42) {
     P(`api_key = "${toml}"`, toml, false, 'toml api_key');
     const yml = f.password(14);
     P(`  password: ${yml}`, yml, false, 'yaml password');
+    const dk = f.password(14);
+    P(`echo ok && docker login -u ci -p ${dk} registry.acme.dev`, dk, false, 'docker login -p');
+    const rc = f.password(15);
+    P(`redis-cli -h cache.internal -a '${rc}' ping`, rc, false, 'redis-cli -a');
+    const nr = f.password(13);
+    P(`machine api.acme.dev login deploy password ${nr}`, nr, false, '.netrc');
+    const letters = f.pick('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', 13);
+    P(`PGPASSWORD=${letters} psql -h db -U app`, letters, false, 'shell NAME=value, letters only');
+    const quotedWord = f.pick('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', 12);
+    P(`password = "${quotedWord}"`, quotedWord, false, 'quoted letters-only password in code');
     const ant = f.anthropic();
     P(JSON.stringify({ display: `here is my key ${ant} please use it`, timestamp: 1764400000000 }), ant, true, 'key pasted in prompt');
     const awsId = f.awsId();
@@ -118,6 +128,27 @@ export function buildCorpus(seed = 42) {
     '"apiKey": "{{ api_key }}"',
     'aws_secret_access_key = $(op read op://vault/aws/secret)',
   ].forEach((l) => N(l, true, 'reference'));
+  // code: a password variable assigned from a call, an index or another identifier
+  [
+    'password = input()',
+    'password = getpass()',
+    'password = getpass.getpass("Password: ")',
+    'const password = generatePassword();',
+    'const password = await bcrypt.hash(plain, 10);',
+    '  password: hashedPassword,',
+    'PASSWORD = getenv("DB_PASSWORD")',
+    'passwd = getPasswd(user)',
+    'password = newPassword',
+    'let secret_token = randomToken(32)',
+    'api_key = args[0]',
+    'self.password = password_hash',
+    'auth_token = None if dry_run else fetchToken()',
+    'password := readPassword()',
+    'docker login -u ci -p "$REGISTRY_PASSWORD" registry.acme.dev',
+    'redis-cli -a $REDIS_PASSWORD ping',
+    'docker run -p 8080:80 nginx',
+    'machine api.acme.dev login deploy password $NETRC_PASSWORD',
+  ].forEach((l) => N(l, true, 'code'));
   // placeholders and documented examples
   [
     'OPENAI_API_KEY=sk-...',
