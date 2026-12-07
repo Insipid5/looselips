@@ -486,8 +486,13 @@ export function colors(on) {
 
 /** One masked line of context around the spans of a changed line. Never shows a secret. */
 function window(old, spans, replace, width = 96) {
-  const s0 = Math.max(0, spans[0].start - 28);
-  const e0 = Math.min(old.length, spans[spans.length - 1].end + 28);
+  let s0 = Math.max(0, spans[0].start - 28);
+  let e0 = Math.min(old.length, spans[spans.length - 1].end + 28);
+  // stop at an escaped newline (\n in JSON): what is on the next line is other context
+  const nl1 = old.lastIndexOf('\\n', spans[0].start - 1);
+  if (spans[0].start > 0 && nl1 >= s0) s0 = nl1 + 2;
+  const nl2 = old.indexOf('\\n', spans[spans.length - 1].end);
+  if (nl2 >= 0 && nl2 < e0) e0 = nl2;
   let out = '';
   let at = s0;
   for (const sp of spans) {

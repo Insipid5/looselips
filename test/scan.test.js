@@ -258,3 +258,31 @@ test('property: every output format of a full scan over the corpus is free of ra
   for (const [s, prefix] of secrets) assert.equal(leaks(outs, s, prefix), null, `leak of a ${prefix || 'context'} secret`);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('property: undetected neighbours of a finding (second password, AWS secret, path-like values) are masked in every output and in fix --dry-run', async () => {
+  const { planFix, renderFix } = await import('../src/fix.js');
+  const dir = tmpdir();
+  const home = path.join(dir, 'home');
+  const f = makeFaker(29);
+  const pw = f.password(16);
+  const n1 = `${f.alnum(8)}/${f.alnum(8)}/${f.alnum(6)}`;
+  const n2 = f.password(10);
+  const id = f.awsId();
+  const n3 = f.awsSecret();
+  const n4 = f.password(12);
+  const lines = [
+    JSON.stringify({ content: `run: PGPASSWORD=${pw} ${n2} other=${n1}` }),
+    JSON.stringify({ content: `keys ${id} and ${n3} done` }),
+    JSON.stringify({ content: `line one ${n4}\nexport GITHUB_TOKEN=${f.github()}` }),
+  ];
+  const file = path.join(home, '.claude', 'projects', 'p', 's.jsonl');
+  write(file, lines.join('\n') + '\n');
+  write(path.join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: [`Bash(PGPASSWORD=${pw} psql ${n2} x=${n1})`] } }, null, 2) + '\n');
+  const old = new Date(Date.now() - 3600e3);
+  fs.utimesSync(file, old, old);
+  const r = await scan({ home, env: {}, includeRepo: false, now: NOW });
+  assert.ok(r.findings.length >= 3);
+  const plan = await planFix({ scanOptions: { home, env: {}, includeRepo: false, now: NOW } });
+  const outs = [renderPretty(r), renderJson(r), renderMarkdown(r), renderFix(plan, { dryRun: true, home, diffLines: 10 })].join('\n');
+  for (const n of [n1, n2, n3, n4]) assert.equal(leaks(outs, n), null, 'neighbour masked');
+});

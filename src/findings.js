@@ -191,15 +191,33 @@ function closingRule(text, s) {
 }
 
 /**
- * Mask every token-shaped run in a piece of context: 16+ characters that mix upper case,
- * lower case and digits and look random, or long hex. Words, paths and ENV_NAMES stay readable.
+ * Mask everything in a piece of context that could be an undetected secret, keeping words,
+ * paths, names and punctuation readable. A run is a stretch of characters without whitespace,
+ * quotes, brackets or separators ('/' and '+' belong to it). A run of 8+ characters is masked
+ * when it holds a digit or a symbol between two letters or digits (`a@b`, `x:y`, `p%q`);
+ * `NAME=` / `name:` in front of a value and the scheme and host of a URL stay readable.
+ * Runs of 16+ that look random are masked as before (a few characters may show).
  */
 export function maskRuns(s) {
-  return s.replace(/[A-Za-z0-9+=_\-.~]{16,}/g, (run) => {
-    if (/^[0-9a-f-]{32,}$/i.test(run)) return mask(run, '');
-    if (!(/[0-9]/.test(run) && /[A-Za-z]/.test(run))) return run;
-    return entropy(run) >= 3.3 ? mask(run, '') : run;
-  });
+  return s.replace(/[^\s"'`()[\]{}<>,;|&]+/g, maskRun);
+}
+
+const SYMBOL_INSIDE = /[A-Za-z0-9][^A-Za-z0-9_\-./][A-Za-z0-9]/;
+
+function maskRun(run) {
+  if (run.length < 8) return run;
+  if (/^REDACTED:looselips(:[0-9a-f]{8})?$/.test(run) || /^\*+$/.test(run)) return run;
+  const url = /^([a-z][a-z0-9+.-]{1,20}:\/\/[^/?#@:\s]+)(.*)$/i.exec(run);
+  if (url && !url[2].includes('@')) return url[1] + (url[2].length >= 8 ? maskRun(url[2]) : url[2]);
+  const named = /^([A-Za-z_][A-Za-z0-9_.-]*[=:])(.+)$/.exec(run);
+  if (named) return named[1] + (named[2].length >= 8 || /\d/.test(named[2]) ? maskValue(named[2]) : named[2]);
+  return maskValue(run);
+}
+
+function maskValue(v) {
+  if (/\d/.test(v) || SYMBOL_INSIDE.test(v)) return mask(v, '');
+  if (v.length >= 16 && /^[0-9a-f-]{32,}$/i.test(v)) return mask(v, '');
+  return v;
 }
 
 export { SEVERITIES };
