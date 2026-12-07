@@ -1,0 +1,21 @@
+{
+  "name": "looselips",
+  "version": "0.1.0",
+  "description": "Your AI agents talk. looselips finds what they leaked: secrets that Claude Code, Codex CLI, Gemini CLI, Cursor and VS Code wrote to transcripts, allow-rules and MCP configs, masked, 100% local.",
+  "type": "module",
+  "bin": { "looselips": "bin/looselips.js" },
+  "main": "src/index.js",
+  "exports": { ".": "./src/index.js" },
+  "files": ["bin", "src", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node bin/looselips.js --demo"
+  },
+  "keywords": ["secrets", "secret-scanning", "security", "claude-code", "codex", "gemini-cli", "cursor", "mcp", "ai-agents", "credentials", "cli"],
+  "license": "MIT",
+  "author": "Insipid5",
+  "repository": { "type": "git", "url": "git+https://github.com/Insipid5/looselips.git" },
+  "homepage": "https://github.com/Insipid5/looselips#readme",
+  "bugs": "https://github.com/Insipid5/looselips/issues"
+}
