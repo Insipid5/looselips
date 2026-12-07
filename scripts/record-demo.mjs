@@ -32,7 +32,7 @@ const HOLD_END = 3600;
 const COLORS = { bg: '#0B0D10', text: '#E8E6E3', accent: '#FF5C5C' };
 
 // ---- real output -------------------------------------------------------------------------
-// exit code 1 just means "secrets found"
+// --demo exits 0; anything above 1 is a real failure
 const run = spawnSync(process.execPath, [path.join(ROOT, 'bin/looselips.js'), '--demo'], {
   env: { ...process.env, FORCE_COLOR: '1', NO_COLOR: '', COLUMNS: '80' },
   encoding: 'utf8',
@@ -150,10 +150,14 @@ try {
     await page.evaluate((t) => document.getAnimations().forEach((a) => (a.currentTime = t)), t);
     await page.screenshot({ path: path.join(tmp, `f${String(f).padStart(4, '0')}.png`) });
   }
-  // static poster: everything revealed, cursor hidden
+  // static poster (the reduced-motion fallback): everything revealed, cursor hidden, scrolled to
+  // the top so the header and the first CRITICAL finding are what it shows
   await page.evaluate((total) => {
     document.getAnimations().forEach((a) => (a.currentTime = total));
     document.getElementById('cur').style.display = 'none';
+    const term = document.getElementById('term');
+    term.getAnimations().forEach((a) => a.cancel());
+    term.style.transform = 'translateY(0px)';
   }, total);
   await page.screenshot({ path: path.join(tmp, 'poster.png') });
   await browser.close();
