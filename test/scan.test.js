@@ -297,3 +297,20 @@ test('--md: a | or <tag> in a path cannot break the table or escape the code spa
   const row = md.split('\n').find((l) => l.startsWith('| MEDIUM'));
   assert.equal(row.replace(/\\\|/g, '').split('|').length, 8, 'six cells');
 });
+
+test('run from the home directory: paths stay ~/..., ~/ ignore globs still match, home is not walked as a project', async () => {
+  const dir = tmpdir();
+  const home = path.join(dir, 'home');
+  const f = makeFaker(57);
+  write(path.join(home, '.claude', 'settings.json'), JSON.stringify({ env: { DB_PASSWORD: f.password(16) } }) + '\n');
+  write(path.join(home, '.claude', 'projects', 'p', 's.jsonl'), JSON.stringify({ t: `export GITHUB_TOKEN=${f.github()}` }) + '\n');
+  write(path.join(home, '.looselipsignore'), '~/.claude/projects/**\n');
+  for (const includeRepo of [true, false]) {
+    const r = await scan({ path: home, home, env: {}, includeRepo, gitEnv: gitEnv(dir), now: NOW });
+    const shown = [...r.findings.flatMap((x) => x.locations.map((l) => l.display)), ...r.ignored.sources];
+    assert.ok(shown.length >= 2);
+    for (const s of shown) assert.match(s, /^~\//, `display ${s} (includeRepo ${includeRepo})`);
+    assert.equal(r.ignored.files, 1, 'the ~/ glob hides the transcript');
+    assert.ok(r.findings.every((x) => x.locations.every((l) => l.exposure !== 'project-file')));
+  }
+});

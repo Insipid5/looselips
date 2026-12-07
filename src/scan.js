@@ -58,7 +58,15 @@ export async function scan(options = {}) {
     root = repoRoot(target, gitOpts);
     repoName = path.basename(root || target);
   }
-  const display = makeDisplay({ home, root: root || target, repoName });
+  // Run from the home directory (or above it), home paths stay ~/... and ~/ ignore globs keep
+  // matching; a folder that holds home is never walked as a project (home sources cover it).
+  const holdsHome = (dir) => {
+    const rel = path.relative(dir, home);
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  };
+  const projectRoot = root || target;
+  const displayRoot = options.includeRepo !== false && !holdsHome(projectRoot) ? projectRoot : null;
+  const display = makeDisplay({ home, root: displayRoot, repoName });
   const ignore = loadIgnores({ options, home, base: root || target, display });
 
   const scanOne = (file, meta) => {
@@ -104,7 +112,7 @@ export async function scan(options = {}) {
       }
       state.collector = base;
       if (options.history !== false) history = scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCommits: options.maxCommits });
-    } else {
+    } else if (!holdsHome(target)) {
       for (const rel of walkProject(target)) {
         const spec = repoFileFor(rel);
         scanOne(path.join(target, ...rel.split('/')), { agent: spec.agent, context: spec.context, exposure: 'project-file', sourceId: `repo:${spec.agent}` });
@@ -278,7 +286,7 @@ export function makeDisplay({ home, root, repoName }) {
   return (abs) => {
     const a = path.resolve(abs);
     let out;
-    if (rootN && (a === rootN || a.startsWith(rootN + path.sep))) out = `${repoName}/${path.relative(rootN, a)}`;
+    if (rootN && repoName && (a === rootN || a.startsWith(rootN + path.sep))) out = `${repoName}/${path.relative(rootN, a)}`;
     else if (a === homeN || a.startsWith(homeN + path.sep)) out = `~/${path.relative(homeN, a)}`;
     else out = a;
     return sanitize(out.split(path.sep).join('/'));
