@@ -91,7 +91,16 @@ export async function scan(options = {}) {
       };
       for (const f of listRepoFiles(root, gitOpts, state)) {
         const spec = repoFileFor(f.rel);
-        scanOne(path.join(root, ...f.rel.split('/')), { agent: spec.agent, context: spec.context, exposure: f.exposure, sourceId: `repo:${spec.agent}` });
+        const abs = path.join(root, ...f.rel.split('/'));
+        // Never follow a link out of the repo (a PR could point .mcp.json at any file on the
+        // runner) and never open a FIFO or device (it would block): lstat, regular files only.
+        const kind = repoFileKind(abs);
+        if (kind === 'missing') continue; // tracked but deleted in the work tree
+        if (kind !== 'file') {
+          state.skipped.push({ path: abs, display: display(abs), reason: kind });
+          continue;
+        }
+        scanOne(abs, { agent: spec.agent, context: spec.context, exposure: f.exposure, sourceId: `repo:${spec.agent}` });
       }
       state.collector = base;
       if (options.history !== false) history = scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCommits: options.maxCommits });
@@ -232,6 +241,18 @@ function loadIgnores({ options, home, base, display }) {
       return hit;
     },
   };
+}
+
+/** 'file', 'symlink', 'special-file' (FIFO, socket, device, directory) or 'missing'. */
+function repoFileKind(abs) {
+  let st;
+  try {
+    st = fs.lstatSync(abs);
+  } catch {
+    return 'missing';
+  }
+  if (st.isSymbolicLink()) return 'symlink';
+  return st.isFile() ? 'file' : 'special-file';
 }
 
 function safeReal(p) {

@@ -35,7 +35,7 @@ ScanResult (deep-frozen; safe to JSON.stringify, contains no secret):
   findings: Finding[],                 // sorted: severity desc, occurrences desc, title, fingerprint
   summary: { unique, occurrences, agents, committed, pushed, bySeverity: {critical, high, medium, low, info} },
   stats: { files, bytes, durationMs, historyCommits? },   // historyCommits only when history was scanned
-  skipped: [{ path, display, reason: 'too-large'|'binary'|'unreadable'|'symlink', bytes? }],
+  skipped: [{ path, display, reason: 'too-large'|'binary'|'unreadable'|'symlink'|'special-file', bytes? }],  // repo agent files are lstat'ed: links and FIFOs are never followed or opened
   errors: string[],                    // sanitized one-liners (e.g. git failed)
   ignored: { files, findings, sources: string[] },  // what .looselipsignore files hid (display paths of the files in force)
   sources: [{ id, files }],            // e.g. 'claude-code:transcripts', 'repo:cursor'

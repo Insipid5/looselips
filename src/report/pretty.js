@@ -148,7 +148,7 @@ function footer(result, c) {
   if (result.skipped.length) {
     const by = {};
     for (const s of result.skipped) by[s.reason] = (by[s.reason] || 0) + 1;
-    const why = Object.entries(by).map(([r, n]) => `${n} ${r === 'too-large' ? 'over the size cap' : r}`).join(', ');
+    const why = Object.entries(by).map(([r, n]) => `${n} ${r === 'too-large' ? 'over the size cap' : r === 'special-file' ? 'not a regular file' : r === 'symlink' ? (n === 1 ? 'symlink' : 'symlinks') : r}`).join(', ');
     L.push(`  ${c.yellow(`${plural(result.skipped.length, 'file')} skipped: ${why}.`)} ${c.gray('Listed in --json.')}`);
   }
   const hidden = ignoredLine(result);

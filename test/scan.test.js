@@ -149,6 +149,31 @@ test('size cap, binary and symlinks are skipped and reported, never silently', a
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('repo agent files that are symlinks or FIFOs are skipped and reported, never followed or opened', { skip: process.platform === 'win32' && 'symlinks and mkfifo', timeout: 20000 }, async () => {
+  const dir = tmpdir();
+  const repo = path.join(dir, 'repo');
+  const env = gitEnv(dir);
+  fs.mkdirSync(repo);
+  git(repo, ['init', '-q'], env);
+  const outside = path.join(dir, 'outside', 'target.json');
+  write(outside, JSON.stringify({ permissions: { allow: [`Bash(PGPASSWORD=${makeFaker(18).password(16)} psql)`] } }, null, 2));
+  fs.mkdirSync(path.join(repo, '.claude'));
+  fs.symlinkSync('../../outside/target.json', path.join(repo, '.claude', 'settings.local.json'));
+  write(path.join(repo, '.mcp.json'), '{}\n');
+  git(repo, ['add', '.'], env);
+  git(repo, ['-c', 'commit.gpgsign=false', 'commit', '-qm', 'link'], env);
+  // a tracked path replaced by a FIFO in the work tree (git never lists untracked FIFOs)
+  fs.unlinkSync(path.join(repo, '.mcp.json'));
+  const { spawnSync } = await import('node:child_process');
+  const fifo = spawnSync('mkfifo', [path.join(repo, '.mcp.json')]);
+  const r = await scan({ path: repo, includeHome: false, gitEnv: env });
+  assert.equal(r.findings.length, 0, 'the link target is not read');
+  const reasons = r.skipped.map((x) => `${x.display}:${x.reason}`).sort();
+  assert.deepEqual(reasons, fifo.status === 0 ? ['repo/.claude/settings.local.json:symlink', 'repo/.mcp.json:special-file'] : ['repo/.claude/settings.local.json:symlink']);
+  assert.match(renderPretty(r), /skipped: [^\n]*symlink/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('hostile file names cannot inject terminal escapes or fake report lines', { skip: process.platform === 'win32' }, async () => {
   const dir = tmpdir();
   const proj = path.join(dir, 'proj');
