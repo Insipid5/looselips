@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>looselips · your AI agents talk. looselips finds what they leaked.</title>
+<meta name="description" content="Scan the files Claude Code, Codex CLI, Gemini CLI, Cursor and VS Code Copilot write to disk and git for secrets. Masked output, 100% local, zero dependencies. npx looselips --demo">
+<meta property="og:title" content="looselips · your AI agents talk. looselips finds what they leaked.">
+<meta property="og:description" content="Finds secrets that AI coding agents wrote to transcripts, allow-rules and MCP configs. Masked, local, zero dependencies. npx looselips --demo">
+<meta property="og:image" content="https://insipid5.github.io/looselips/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://insipid5.github.io/looselips/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://insipid5.github.io/looselips/social-preview.png">
+<link rel="canonical" href="https://insipid5.github.io/looselips/">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0B0D10">
+<style>
+:root{--bg:#0B0D10;--panel:#12161b;--line:#262c34;--ink:#E8E6E3;--mute:#A8A5A0;--coral:#FF5C5C;--high:#FF9F43;--med:#F2C94C;--low:#8b93a0;
+--mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace;--sans:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--coral);text-underline-offset:3px}a:hover{color:#ff8a8a}
+:focus-visible{outline:2px solid var(--coral);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--coral);color:#0B0D10;padding:8px 14px;border-radius:6px;z-index:9}.skip:focus{left:8px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+header.top{display:flex;align-items:center;justify-content:space-between;padding:20px 0}
+.brand{display:flex;align-items:center;gap:10px;font:800 20px var(--mono);color:#fff;text-decoration:none;letter-spacing:-.5px}.brand span span{color:var(--coral)}.brand img{width:34px;height:34px}
+nav a{color:var(--mute);text-decoration:none;font-size:15px;margin-left:22px}nav a:hover{color:#fff}
+.hero{padding:44px 0 28px;text-align:center;position:relative}
+.hero:before{content:"";position:absolute;left:50%;top:-80px;width:min(900px,100vw);height:520px;transform:translateX(-50%);background:radial-gradient(ellipse,#FF5C5C1f,transparent 65%);pointer-events:none;z-index:-1}
+h1{font:800 clamp(34px,6vw,60px)/1.08 var(--mono);letter-spacing:-.04em;margin:0 0 18px;color:#fff}h1 em{font-style:normal;color:var(--coral)}
+.lede{max-width:640px;margin:0 auto 28px;color:var(--mute);font-size:19px}
+.cmd{display:inline-flex;align-items:stretch;max-width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;font:600 clamp(15px,3.6vw,20px) var(--mono)}
+.cmd code{padding:14px 20px;color:#fff;white-space:nowrap;overflow-x:auto}.cmd code b{color:var(--coral);font-weight:700}
+.cmd button{border:0;border-left:1px solid var(--line);background:var(--coral);color:#0B0D10;font:700 15px var(--sans);padding:0 20px;cursor:pointer;min-width:84px}.cmd button:hover{background:#ff7676}
+.sub{margin:14px 0 0;color:var(--mute);font-size:15px}
+.term{margin:40px auto 0;max-width:900px;border-radius:14px;overflow:hidden;box-shadow:0 30px 80px #000c,0 0 0 1px var(--line)}
+.term img{display:block;width:100%;height:auto}
+.cap{color:var(--mute);font-size:14px;margin:12px 0 0}
+section{padding:64px 0}
+h2{font:800 clamp(26px,4vw,36px)/1.15 var(--mono);letter-spacing:-.03em;margin:0 0 14px;color:#fff}
+.k{font:600 13px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--coral);margin:0 0 10px}
+.intro{color:var(--mute);max-width:680px;margin:0 0 30px}
+.grid{display:grid;gap:14px}
+.agents{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+.card h3{margin:0 0 6px;font:700 18px var(--mono);color:#fff}.card p{margin:0;color:var(--mute);font-size:15px}.card code,.note code{font:13.5px var(--mono);color:#d8d5d0;background:#1b2027;padding:1px 6px;border-radius:4px;word-break:break-word}
+.note{margin-top:20px;color:var(--mute);font-size:15px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+pre{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;overflow-x:auto;font:14px/1.7 var(--mono);color:#d8d5d0}
+pre .m{color:var(--coral);background:#FF5C5C22;padding:0 3px;border-radius:3px}pre .d{color:var(--mute)}pre .c{background:#e03131;color:#fff;font-weight:700;padding:1px 7px;border-radius:3px}
+.lbl{font:600 13px var(--mono);color:var(--mute);margin:0 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0 0;padding:0;list-style:none}
+.chips li{font:13.5px var(--mono);color:#d8d5d0;border:1px solid var(--line);border-radius:999px;padding:5px 14px}
+.stats{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px}
+.stat strong{display:block;font:800 40px/1.1 var(--mono);color:var(--coral);letter-spacing:-.03em}
+.stat p{margin:8px 0 12px;font-size:15px;color:#d8d5d0}.stat a{font-size:14px}
+.trust{background:linear-gradient(180deg,#FF5C5C12,transparent);border:1px solid #FF5C5C55;border-radius:16px;padding:32px}
+.trust ul{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.trust li{padding-left:34px;position:relative;color:#d8d5d0}.trust li:before{content:"×";position:absolute;left:0;top:-2px;width:24px;height:24px;border-radius:50%;background:var(--coral);color:#0B0D10;font:800 16px/24px var(--mono);text-align:center}
+.trust li b{display:block;color:#fff}
+.cmp>*,.cols>*{min-width:0}.cols{display:grid;grid-template-columns:1fr 1fr;gap:36px;align-items:start}
+footer{border-top:1px solid var(--line);padding:44px 0 60px;color:var(--mute);font-size:15px}
+.kit{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:14px 0 36px}
+.kit a{display:block;text-decoration:none;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px}.kit a:hover{border-color:#555d68}
+.kit b{display:block;font:700 16px var(--mono)}.kit span{font-size:14px;color:var(--mute)}
+.kit .self{border-color:#FF5C5C66}.kit .bait b{color:#F2A93B}.kit .say b{color:#5EE0B0}
+@media(max-width:760px){.cmp,.cols{grid-template-columns:1fr}section{padding:48px 0}nav a:not(.gh){display:none}.trust{padding:24px}.lede{font-size:17px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="#"><img src="favicon.svg" alt="" width="34" height="34"><span style="color:#fff">loose<span>lips</span></span></a>
+  <nav aria-label="Primary"><a href="#finds">What it finds</a><a href="#trust">Trust</a><a href="#action">GitHub Action</a><a class="gh" href="https://github.com/Insipid5/looselips">GitHub</a></nav>
+</header>
+
+<main id="main">
+<div class="hero">
+  <h1>Your AI agents talk.<br><em>looselips finds what they leaked.</em></h1>
+  <p class="lede">Coding agents write your commands, prompts and tool output to files on disk and sometimes into git. looselips scans those files for secrets, shows them masked, and keeps everything on your machine.</p>
+  <div class="cmd"><code><b>$</b> npx looselips --demo</code><button type="button" id="copy" aria-label="Copy command npx looselips --demo">Copy</button></div>
+  <p class="sub">The demo runs on a generated fake home and repo. None of your files are read. Then run <code>npx looselips</code> on the real thing.</p>
+  <div class="term"><picture><source media="(prefers-reduced-motion: reduce)" srcset="demo.png"><img src="demo.gif" width="900" height="620" alt="Terminal recording of npx looselips --demo: a report grouped by agent listing a committed Postgres password, a bearer token, a Stripe key and more, all masked, ending with 33 secrets across 4 agents and the hint to run npx looselips fix."></picture></div>
+  <p class="cap">Real output of <code>npx looselips --demo</code>, rendered, not mocked up.</p>
+</div>
+
+<section id="why">
+  <p class="k">The evidence</p>
+  <h2>This is not hypothetical.</h2>
+  <p class="intro">Numbers below come from public reporting, with the source linked. They are other people's findings, not looselips benchmarks.</p>
+  <div class="grid stats">
+    <div class="stat"><strong>2,539</strong><p>credentials in 1,994 public GitHub repositories, leaked through Claude Code's <code>.claude/settings.local.json</code> (Apiiro research).</p><a href="https://thehackernews.com/2026/11/claude-codes-dont-ask-again-file.html">The Hacker News, Nov 7 2026</a></div>
+    <div class="stat"><strong>215 of 1,122</strong><p>files holding a secret were flagged by neither gitleaks nor TruffleHog, in the same Apiiro study.</p><a href="https://thehackernews.com/2026/11/claude-codes-dont-ask-again-file.html">The Hacker News, Nov 7 2026</a></div>
+    <div class="stat"><strong>~600</strong><p>cleartext secrets in 171 of 5,904 files across <code>~/.claude</code> and shell history, found by one developer on their own machine.</p><a href="https://dev.to/rentierdigital/i-spent-25-years-avoiding-malware-claude-code-stored-600-of-my-secrets-anyway-3e2j">dev.to, Rentier Digital</a></div>
+  </div>
+  <p class="note">Claude Code's own docs: "Transcripts and history are not encrypted at rest. OS file permissions are the only protection." (<a href="https://code.claude.com/docs/en/claude-directory">docs</a>) Secret scrubbing for session logs is requested in <a href="https://github.com/anthropics/claude-code/issues/50014">issue #50014</a>. Also covered by <a href="https://www.privacyguides.org/news/2026/11/10/claude-code-leaks-secrets-and-passwords-in-public-github-repositories/">Privacy Guides</a>.</p>
+</section>
+
+<section id="prefix">
+  <p class="k">Why prefix scanners miss this</p>
+  <h2>A password has no shape.</h2>
+  <p class="intro">Press "Yes, and don't ask again" on a database command and Claude Code saves the whole command as an allow-rule. The secret is just an inline environment variable. No <code>sk-</code>, no <code>ghp_</code>, no checksum for a pattern to latch onto. looselips reads the context instead.</p>
+  <div class="cmp">
+    <div><p class="lbl">.claude/settings.local.json (committed)</p>
+<pre>{ "permissions": { "allow": [
+  "Bash(PGPASSWORD=<span class="m">Xk9vQ2m7Lp</span> psql -h db.acme.internal -U app -c 'select 1')"
+] } }
+<span class="d">// nothing here looks like a token</span></pre></div>
+    <div><p class="lbl">looselips output</p>
+<pre><span class="c">CRITICAL</span> <b>Postgres password</b>  <span class="m">****</span>   ×7
+acme-api/.claude/settings.local.json:5
+<span style="color:#ff5c5c">committed to git</span>
+<span class="d">› Bash(PGPASSWORD=**** psql -h db.acme…</span>
+<span class="d">no known token format: prefix scanners miss this</span></pre></div>
+  </div>
+  <ul class="chips" aria-label="Context rules"><li>inline env assignments</li><li>mysql -p&lt;password&gt;</li><li>passwords in URLs</li><li>Authorization headers</li><li>MCP env and headers</li><li>--token flags</li></ul>
+</section>
+
+<section id="finds">
+  <p class="k">What it finds</p>
+  <h2>Every place these agents write to disk.</h2>
+  <p class="intro">looselips scans only locations verified in each agent's official docs or source. Paths and sources: <a href="https://github.com/Insipid5/looselips/blob/main/docs/coverage.md">docs/coverage.md</a>.</p>
+  <div class="grid agents">
+    <div class="card"><h3>Claude Code</h3><p>Transcripts, prompt history, allow-rules in <code>settings.local.json</code>, <code>.claude.json</code>, <code>.mcp.json</code>, paste cache, file history.</p></div>
+    <div class="card"><h3>Codex CLI</h3><p>Session rollouts, prompt history, <code>config.toml</code> MCP env and headers.</p></div>
+    <div class="card"><h3>Gemini CLI</h3><p>Saved chat sessions with tool inputs and outputs, <code>settings.json</code> MCP servers.</p></div>
+    <div class="card"><h3>Cursor</h3><p>User and project <code>mcp.json</code>.</p></div>
+    <div class="card"><h3>VS Code (Copilot agent mode)</h3><p>User and workspace <code>mcp.json</code>.</p></div>
+  </div>
+  <p class="note">Severity follows exposure: <span style="color:var(--coral)">critical</span> if committed or in history, <span style="color:var(--high)">high</span> if untracked and not ignored, <span style="color:var(--med)">medium</span> in transcripts and history, <span style="color:var(--low)">low</span> in MCP configs.<br>Not scanned yet, and printed in every report: Cursor and Windsurf chat databases (SQLite), Windsurf, aider, opencode, Copilot CLI and shell history.</p>
+</section>
+
+<section id="trust">
+  <div class="trust">
+    <p class="k">What it will never do</p>
+    <h2>A security tool should earn its trust.</h2>
+    <ul>
+      <li><b>Never sends anything.</b>No network calls. Zero dependencies. Read the source.</li>
+      <li><b>Never prints a full secret.</b>Every value is masked in the terminal, JSON and Markdown output.</li>
+      <li><b>Never rewrites git history.</b>It reports history findings. Rotating the key is on you, and it tells you which first.</li>
+      <li><b>Never edits without <code>fix</code>.</b>A scan changes nothing. <code>fix</code> backs up first, then redacts.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="action">
+  <div class="cols">
+    <div>
+      <p class="k">Block it before it ships</p>
+      <h2>Run it in CI.</h2>
+      <p class="intro">Fail the build when an agent file with a secret reaches your repository. <code>guard</code> blocks new leaks locally; the Action does the same on every push and pull request.</p>
+    </div>
+    <pre><span class="d"># .github/workflows/looselips.yml</span>
+on: [push, pull_request]
+jobs:
+  looselips:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Insipid5/looselips@v0.1.0</pre>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="kit-wrap">
+    <p class="k">Agent safety kit</p>
+    <div class="kit">
+      <a class="self" href="https://github.com/Insipid5/looselips"><b>looselips</b><span>Find what your agents leaked.</span></a>
+      <a class="bait" href="https://github.com/Insipid5/baitrepo"><b>baitrepo</b><span>A prompt-injection range for your agent.</span></a>
+      <a class="say" href="https://github.com/Insipid5/sayitonce"><b>sayitonce</b><span>Say it once. Your agent remembers.</span></a>
+    </div>
+  </div>
+  <p>MIT licensed · <a href="https://github.com/Insipid5/looselips">GitHub</a> · <a href="https://github.com/Insipid5/looselips/blob/main/docs/coverage.md">Coverage</a> · <a href="https://github.com/Insipid5/looselips/issues">Issues</a></p>
+</footer>
+</div>
+<script>
+(function(){var b=document.getElementById('copy'),t='npx looselips --demo';
+b.addEventListener('click',function(){function ok(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1600)}
+if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,fb)}else fb();
+function fb(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok()}catch(e){}a.remove()}});})();
+</script>
+</body>
+</html>
