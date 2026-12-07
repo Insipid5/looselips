@@ -1,0 +1,31 @@
+# Copy to .github/workflows/looselips.yml
+# Fails the PR when an AI agent's allow-rule, MCP config or settings file with a secret is
+# committed, now or anywhere in git history. Output is masked; nothing leaves the runner
+# except the optional SARIF upload to your own repository's code scanning.
+name: looselips
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  looselips:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # only needed for the SARIF upload
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history: leaks that were committed and later deleted are still there
+
+      - uses: Insipid5/looselips@v0
+        with:
+          fail-on: high # critical, high, medium, low, info or never
+          history: true # scan the git history of agent files
+          # Upload to code scanning (Security tab). Off on fork PRs, which get no write token.
+          sarif: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}

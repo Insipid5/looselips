@@ -17,7 +17,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 function shippedFiles() {
   const out = [];
-  for (const dir of ['src', 'bin']) {
+  for (const dir of ['src', 'bin', 'action']) {
     const walk = (d) => {
       for (const e of fs.readdirSync(d, { withFileTypes: true })) {
         const p = path.join(d, e.name);
