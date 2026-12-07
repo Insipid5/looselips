@@ -87,6 +87,7 @@ export async function scan(options = {}) {
           base.add(m, where, ctx);
         },
         finish: (o) => base.finish(o),
+        setPushed: (fn) => base.setPushed(fn),
       };
       for (const f of listRepoFiles(root, gitOpts, state)) {
         const spec = repoFileFor(f.rel);
@@ -146,6 +147,7 @@ function scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCo
     state.errors.push('shallow clone: git history is incomplete, so older leaks can be missed (in CI: actions/checkout with fetch-depth: 0)');
   }
   const pushed = pushedCommits(root, gitOpts);
+  const pushedAtHead = new Set();
   let cur = null;
   let curKey = '';
   const res = walkHistory(
@@ -165,7 +167,13 @@ function scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCo
         if (pushed) meta.pushed = pushed.has(e.commit);
         cur = lineEmitter(
           (m, where, ctx) => {
-            if (atHead.has(secretKey(m.secret) + '\0' + where.display)) return;
+            const k = secretKey(m.secret) + '\0' + where.display;
+            if (atHead.has(k)) {
+              // Still in the tracked file: no second location, but if the commit that added it
+              // is on a remote, the copy at HEAD has been pushed too.
+              if (where.pushed) pushedAtHead.add(k);
+              return;
+            }
             state.collector.add(m, where, ctx);
           },
           meta,
@@ -179,6 +187,7 @@ function scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCo
     },
     { gitOpts, maxCommits },
   );
+  if (pushed) state.collector.setPushed((key, display) => pushedAtHead.has(key + '\0' + display));
   if (res.error) state.errors.push(res.error);
   if (res.truncated) state.errors.push(`git history: stopped after ${res.commits} commits that touch agent files`);
   return res;

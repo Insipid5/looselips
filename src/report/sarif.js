@@ -62,12 +62,12 @@ export function renderSarif(result) {
     const first = locs[0];
     const where = first.l.commit
       ? `${EXPOSURE_LABEL[first.l.exposure]} (commit ${first.l.commit.slice(0, 12)}${first.l.pushed ? ', already pushed' : ''})`
-      : EXPOSURE_LABEL[first.l.exposure] || first.l.exposure;
+      : `${EXPOSURE_LABEL[first.l.exposure] || first.l.exposure}${first.l.pushed ? ' (already pushed)' : ''}`;
     const text = [
       `${sanitize(f.title)} ${sanitize(f.masked)}: ${sanitize(where)}.`,
       f.occurrences > 1 ? `Found in ${f.occurrences} places.` : '',
       'Rotate it first, then remove it (deleting the file does not remove it from git history).',
-      f.noKnownFormat ? 'No known token format: prefix-based scanners miss this.' : '',
+      f.noKnownFormat ? 'No known token format: found by context.' : '',
       `To accept it, add ${f.id} to .looselipsignore.`,
     ]
       .filter(Boolean)

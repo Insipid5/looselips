@@ -71,8 +71,10 @@ Location = {
   exposure,       // 'git-history'|'git-tracked'|'repo-untracked'|'repo-ignored'|'project-file'|'home-transcript'|'home-history'|'home-allow-rule'|'home-config'
   severity,       // EXPOSURE_SEVERITY[exposure]
   commit?,        // WP3: full sha for git-history locations (the commit that added the line)
-  pushed?,        // WP3: git-history only, and only when the repo has remote-tracking refs:
-                  //      true when that commit is on a remote branch
+  pushed?,        // WP3: git-history and git-tracked locations, only when history was scanned
+                  //      and the repo has remote-tracking refs: true when the commit that added
+                  //      it (for git-tracked: any commit that added this secret at this path) is
+                  //      on a remote branch
 }
 ```
 

@@ -70,7 +70,7 @@ export async function runAction(env = process.env, io = { stdout: process.stdout
     if (!loc) continue;
     const rel = path.relative(workspace, loc.path).split(path.sep).join('/');
     if (rel.startsWith('..')) continue;
-    const where = loc.commit ? `${EXPOSURE_LABEL[loc.exposure]} (commit ${loc.commit.slice(0, 12)}${loc.pushed ? ', already pushed' : ''})` : EXPOSURE_LABEL[loc.exposure];
+    const where = loc.commit ? `${EXPOSURE_LABEL[loc.exposure]} (commit ${loc.commit.slice(0, 12)}${loc.pushed ? ', already pushed' : ''})` : `${EXPOSURE_LABEL[loc.exposure]}${loc.pushed ? ' (already pushed)' : ''}`;
     const title = `looselips: ${sanitize(f.title)} (${f.severity})`;
     const msg = `${sanitize(f.title)} ${sanitize(f.masked)}: ${sanitize(where)}. Found in ${f.occurrences} place(s). Rotate it first, then remove it. id ${f.id}`;
     out(`::${KIND[f.severity] || 'warning'} file=${escProp(sanitize(rel))},line=${loc.line},col=${loc.column},title=${escProp(title)}::${escData(msg)}\n`);

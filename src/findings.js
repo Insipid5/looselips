@@ -52,6 +52,15 @@ export function createCollector() {
         ...(where.commit && typeof where.pushed === 'boolean' ? { pushed: where.pushed } : {}),
       });
     },
+    /**
+     * Mark git-tracked locations as pushed (true) or not (false), once remote-tracking refs are
+     * known. `isPushed(secretKey, display)` says whether a pushed commit added that secret there.
+     */
+    setPushed(isPushed) {
+      for (const g of groups.values()) {
+        for (const l of g.locations) if (l.exposure === 'git-tracked') l.pushed = Boolean(isPushed(g.key, l.display));
+      }
+    },
     /** @param {{ignore?: {suppress(f): boolean}}} o */
     finish(o = {}) {
       const out = [];

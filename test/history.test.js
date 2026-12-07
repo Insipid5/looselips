@@ -63,6 +63,34 @@ test('a secret committed and then deleted is reported from history: critical, wi
   t.cleanup();
 });
 
+test('pushed: a secret still at HEAD whose commit is on a remote counts as pushed; a local-only commit does not', async () => {
+  const t = newRepo();
+  const pw = makeFaker(304).password(16);
+  write(path.join(t.repo, '.claude', 'settings.local.json'), allowRule(pw));
+  t.g('add', '.');
+  t.g('commit', '-qm', 'one');
+  t.g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const tok = makeFaker(305).github();
+  write(path.join(t.repo, '.mcp.json'), JSON.stringify({ mcpServers: { gh: { env: { GITHUB_TOKEN: tok } } } }) + '\n');
+  t.g('add', '.');
+  t.g('commit', '-qm', 'two (not pushed)');
+  const r = await scan({ path: t.repo, includeHome: false, gitEnv: t.env });
+  const pg = r.findings.find((x) => x.title === 'Postgres password');
+  const gh = r.findings.find((x) => x.rule === 'github-token');
+  assert.equal(pg.locations.length, 1, 'no second (history) location for a secret still at HEAD');
+  assert.equal(pg.locations[0].exposure, 'git-tracked');
+  assert.equal(pg.locations[0].pushed, true);
+  assert.equal(gh.locations[0].exposure, 'git-tracked');
+  assert.equal(gh.locations[0].pushed, false);
+  assert.equal(r.summary.committed, 2);
+  assert.equal(r.summary.pushed, 1);
+  assert.match(renderPretty(r), /committed to git, pushed/);
+  // --no-history: remotes are not walked, so pushed is not claimed
+  const r2 = await scan({ path: t.repo, includeHome: false, gitEnv: t.env, history: false });
+  assert.equal(r2.summary.pushed, 0);
+  t.cleanup();
+});
+
 test('pushed: a history commit on a remote-tracking branch is flagged as already pushed', async () => {
   const t = newRepo();
   const tok = makeFaker(302).stripe();

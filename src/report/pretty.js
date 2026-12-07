@@ -166,7 +166,8 @@ function renderFinding(f, c, width) {
   const gap = Math.max(2, width - visible(left) - visible(count) - 1);
   L.push(count ? left + ' '.repeat(gap) + count : left);
   const loc = f.locations[0];
-  const expo = loc.commit ? `${SHORT[loc.exposure]} (${loc.commit.slice(0, 7)}${loc.pushed ? ', pushed' : ''})` : SHORT[loc.exposure] || loc.exposure;
+  const base = SHORT[loc.exposure] || loc.exposure;
+  const expo = loc.commit ? `${base} (${loc.commit.slice(0, 7)}${loc.pushed ? ', pushed' : ''})` : loc.pushed ? `${base}, pushed` : base;
   const expoColor = EXPOSURE_SEVERITY[loc.exposure] === 'critical' ? c.red : EXPOSURE_SEVERITY[loc.exposure] === 'high' ? c.coral : c.gray;
   const room = Math.max(24, width - INDENT.length - expo.length - 3 - String(loc.line).length - 1);
   L.push(`${INDENT}${sanitize(shortPath(loc.display, room))}:${loc.line}  ${expoColor(expo)}`);
