@@ -1,4 +1,4 @@
-// Public API. The contract is documented in .forge/contract.md.
+// Public API: scan, detection and the finding shape (JSON schemaVersion 1).
 export { scan, scanFile, makeDisplay, VERSION } from './scan.js';
 export { detectLine, detectText } from './detect.js';
 export { mask, fingerprint } from './mask.js';

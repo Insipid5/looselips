@@ -1,7 +1,7 @@
 // `looselips guard install|uninstall|status`: a per-repo git pre-commit hook that blocks a
 // commit when its staged additions contain a secret. `guard run` is what the hook calls.
 //
-// Rules (see .forge/plan-review.md, item 8):
+// Rules:
 // - Never clobber a hook. A shell hook gets a marked block inserted after its shebang, so it
 //   runs first and the rest of the file is untouched; uninstall removes exactly that block
 //   (byte-identical). A non-shell hook (node, python ...) is renamed to

@@ -1,5 +1,5 @@
 // The finding object: one per unique secret, with every place it occurs.
-// This shape is the frozen contract for every output and every later command (see .forge/contract.md).
+// This shape is the frozen contract for every output and every later command (JSON schemaVersion 1).
 // A finding never contains the secret: only a masked form and a short fingerprint.
 
 import { mask, fingerprint, secretKey } from './mask.js';
