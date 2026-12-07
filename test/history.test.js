@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { scan } from '../src/scan.js';
 import { unquote, walkHistory } from '../src/history.js';
+import { repoRoot } from '../src/git.js';
 import { renderPretty } from '../src/report/pretty.js';
 import { renderJson } from '../src/report/json.js';
 import { renderMarkdown } from '../src/report/markdown.js';
@@ -288,4 +289,17 @@ test('a history git cannot read: a short warning, and the clean line says histor
   assert.match(renderPretty(r), /No leaked secrets found\. Git history not checked/);
   assert.match(renderMarkdown(r), /Git history not checked/);
   t.cleanup();
+});
+
+test('repoRoot keeps the caller\'s spelling of a linked path (macOS /var -> /private/var, Windows junctions)', () => {
+  const dir = tmpdir();
+  const real = path.join(dir, 'real');
+  fs.mkdirSync(path.join(real, 'sub'), { recursive: true });
+  const env = gitEnv(dir);
+  git(real, ['init', '-q'], env);
+  const link = path.join(dir, 'link');
+  fs.symlinkSync(real, link, 'junction'); // a junction needs no admin rights on Windows
+  assert.equal(repoRoot(path.join(link, 'sub'), { env }), link);
+  assert.equal(repoRoot(real, { env }), real);
+  assert.equal(repoRoot(dir, { env }), null);
 });
