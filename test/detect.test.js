@@ -122,6 +122,14 @@ test('gate: references and placeholders are not secrets', () => {
   assert.equal(passesGate('n3Kq8LzP0wXy7VbT2mRs', 'weak'), true);
 });
 
+test('shell defaults and YAML tags: ${X:-default} reports the default without its marker, !tag values are skipped', () => {
+  assert.deepEqual(detectLine('url: ${DB_PASSWORD:-changeme}'), []);
+  assert.deepEqual(detectLine('password: !include secrets.yaml'), []);
+  const m = detectLine('DB_PASSWORD=${DB_PASSWORD:-Xk29fjQpL0zM}');
+  assert.equal(m.length, 1);
+  assert.equal(m[0].secret, 'Xk29fjQpL0zM');
+});
+
 test('PEM header detection needs a body and finds one escaped in JSON', () => {
   const f = makeFaker(8);
   const pk = f.privateKey();

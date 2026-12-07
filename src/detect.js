@@ -231,6 +231,12 @@ function keywordAssignments(text, found) {
     const v = readValue(text, p);
     if (!v) continue;
     let value = v.value;
+    if (sep === ':' && value[0] === '-' && text.slice(Math.max(0, s - 2), s) === '${') {
+      // ${DB_PASSWORD:-default}: the value is what follows the default marker
+      value = value.slice(1);
+      v.start++;
+    }
+    if (value[0] === '!') continue; // a YAML tag (`password: !include name`), not a value
     if (/^\$\{|^\$\(|^\$[A-Za-z_]/.test(value)) continue;
     if (/^(bearer|basic|token)$/i.test(value)) continue; // handled by authorizationHeaders
     if (!flag && !/["'`]/.test(text[v.start - 1] || '') && isCodeExpression(text, v, sep, sepAt)) continue;

@@ -128,6 +128,9 @@ Printed at the bottom of every report:
 - Very long lines are scanned in 256 kB segments that overlap by 8 kB.
 - There is no standalone "high entropy string" rule. Context rules (PGPASSWORD=, `-p`, URL
   passwords, Authorization headers, `--token`) use entropy only to reject placeholders.
+- An unquoted value made only of letters after `name: ` or `name = ` is read as code
+  (`password = newPassword`), so YAML `password: swordfish` is not reported. Shell-style
+  `PASSWORD=swordfish` and quoted values are. Values with spaces and `zip -P` are not found.
 - Fingerprints are 8 hex characters (32 bits) of a domain-separated SHA-256. That is enough to
   name a secret in a report and in `.looselipsignore`. It does not protect a weak password:
   checked against a list of ten million guesses, a false match has a chance of about 0.2%, so a
