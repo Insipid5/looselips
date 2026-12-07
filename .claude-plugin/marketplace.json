@@ -1,0 +1,18 @@
+{
+  "name": "looselips",
+  "owner": {
+    "name": "Insipid5",
+    "url": "https://github.com/Insipid5"
+  },
+  "metadata": {
+    "description": "looselips: find the secrets your AI coding agents leaked, masked and 100% local."
+  },
+  "plugins": [
+    {
+      "name": "looselips",
+      "source": "./plugin",
+      "description": "Find the secrets your AI coding agents leaked. Masked output, 100% local.",
+      "version": "0.1.0"
+    }
+  ]
+}

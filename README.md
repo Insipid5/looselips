@@ -241,7 +241,13 @@ Don't have npm? Clone this repo and run `node bin/looselips.js --demo`. It needs
 
 ## Ask your coding agent
 
-[`skills/looselips/SKILL.md`](skills/looselips/SKILL.md) is an agent skill for Claude Code, Codex and other agents that read skills. Copy the `skills/looselips` folder into your agent's skills folder (for Claude Code: `~/.claude/skills/`) and say *"check what my agents leaked"*. The agent runs the scan, relays the masked report and the rotation order, never opens the files that hold the secrets (that would copy them into its own transcript), and asks before running `fix`.
+In Claude Code, install it as a plugin:
+
+```
+/plugin install looselips --marketplace insipid5/looselips
+```
+
+Or use it directly: [`skills/looselips/SKILL.md`](skills/looselips/SKILL.md) is an agent skill for Claude Code, Codex and other agents that read skills. Copy the `skills/looselips` folder into your agent's skills folder (for Claude Code: `~/.claude/skills/`) and say *"check what my agents leaked"*. The agent runs the scan, relays the masked report and the rotation order, never opens the files that hold the secrets (that would copy them into its own transcript), and asks before running `fix`.
 
 ## Evidence
 

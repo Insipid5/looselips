@@ -1,0 +1,14 @@
+{
+  "name": "looselips",
+  "displayName": "looselips",
+  "version": "0.1.0",
+  "description": "Find the secrets your AI coding agents leaked into transcripts, prompt history, allow-rules, MCP configs and git history. Masked output, 100% local.",
+  "author": { "name": "Insipid5", "url": "https://github.com/Insipid5" },
+  "homepage": "https://insipid5.github.io/looselips/",
+  "repository": "https://github.com/Insipid5/looselips",
+  "license": "MIT",
+  "keywords": ["security", "secrets", "secret-scanning", "claude-code", "codex", "cursor", "gemini-cli", "mcp"],
+  "icon": "icon.png",
+  "privacyPolicyUrl": "https://github.com/Insipid5/looselips/blob/main/PRIVACY.md",
+  "supportUrl": "https://github.com/Insipid5/looselips/issues"
+}
