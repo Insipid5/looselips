@@ -1,7 +1,7 @@
 {
   "name": "looselips",
   "version": "0.1.0",
-  "description": "Find the secrets your AI coding agents (Claude Code, Codex CLI, Gemini CLI, Cursor, VS Code) wrote to transcripts, allow-rules, MCP configs and git history. Masked output, no network, zero dependencies.",
+  "description": "Secret scanner for AI coding agents. Finds API keys, tokens and passwords that Claude Code, Codex CLI, Gemini CLI, Cursor and VS Code wrote to transcripts, settings.local.json allow-rules, MCP configs and git history. Masked output, no network, zero dependencies.",
   "type": "module",
   "bin": {
     "looselips": "bin/looselips.js"
@@ -42,7 +42,18 @@
     "pre-commit",
     "github-action",
     "sarif",
-    "cli"
+    "cli",
+    "secret-scanner",
+    "secrets-detection",
+    "secret-detection",
+    "api-keys",
+    "leak-detection",
+    "security-tools",
+    "devsecops",
+    "agent-security",
+    "github-copilot",
+    "settings.local.json",
+    "claude"
   ],
   "license": "MIT",
   "author": "Insipid5",
