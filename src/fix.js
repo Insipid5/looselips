@@ -382,8 +382,9 @@ function removeElement(body, idx, len) {
   let b = idx - 1;
   while (b >= 0 && /\s/.test(body[b])) b--;
   if (body[b] === ',') return body.slice(0, b) + body.slice(end);
-  // only element: drop it and the whitespace before it
-  return body.slice(0, b + 1) + body.slice(end);
+  // only element: drop it and the whitespace around it, leaving "[]"
+  const close = /^\s*\]/.exec(body.slice(end));
+  return body.slice(0, b + 1) + (close ? body.slice(end + close[0].length - 1) : body.slice(end));
 }
 
 /** .gitignore additions, `git rm --cached` advice and the history warning for a repo. */

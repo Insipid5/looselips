@@ -573,4 +573,11 @@ test('fix deletes only allow-rules; ask and deny rules that hold a secret are ke
   assert.deepEqual(after.permissions.allow, ['Bash(npm test)']);
   assert.deepEqual(after.permissions.deny, JSON.parse(original).permissions.deny);
   assert.deepEqual(after.permissions.ask, JSON.parse(original).permissions.ask);
+
+  // removing the only allow-rule leaves "allow": [] on one line
+  const only = path.join(home, '.claude', 'settings.local.json');
+  write(only, JSON.stringify({ permissions: { allow: [`Bash(PGPASSWORD=${f.password(16)} psql)`] } }, null, 2) + '\n');
+  age(home);
+  applyFix(await planFix({ scanOptions }), { home, version: 'test' });
+  assert.match(fs.readFileSync(only, 'utf8'), /"allow": \[\]/);
 });
