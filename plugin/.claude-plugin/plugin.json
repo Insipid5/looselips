@@ -8,7 +8,7 @@
   "repository": "https://github.com/Insipid5/looselips",
   "license": "MIT",
   "keywords": ["security", "secrets", "secret-scanning", "claude-code", "codex", "cursor", "gemini-cli", "mcp"],
-  "icon": "icon.png",
+  "icon": ".claude-plugin/icon.png",
   "privacyPolicyUrl": "https://github.com/Insipid5/looselips/blob/main/PRIVACY.md",
   "supportUrl": "https://github.com/Insipid5/looselips/issues"
 }
