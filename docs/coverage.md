@@ -133,3 +133,32 @@ Printed at the bottom of every report:
   guessed weak password with certainty (about 1 in 4 billion values share each fingerprint), but
   it does narrow a dictionary search. Do not publish fingerprints of weak passwords you have not
   rotated.
+
+## Rotation links (used by `looselips fix`)
+
+Each link is the provider's own page, checked on 2026-12-07.
+
+| Provider | Where to revoke or rotate |
+|---|---|
+| GitHub | [Deleting a personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#deleting-a-personal-access-token) |
+| GitLab | [Revoke a personal access token](https://docs.gitlab.com/user/profile/personal_access_tokens/#revoke-a-personal-access-token) |
+| AWS | [Update access keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/Using_RotateAccessKey.html) (deactivate, then delete) |
+| Stripe | [API keys page](https://dashboard.stripe.com/apikeys) ("Rotate key", see [docs](https://docs.stripe.com/keys)) |
+| OpenAI | [API keys page](https://platform.openai.com/api-keys) (linked from the developer quickstart) |
+| Anthropic | [API keys page](https://platform.claude.com/settings/keys) (from "What should I do if I suspect my API key has been compromised") |
+| Slack | [auth.revoke](https://docs.slack.dev/reference/methods/auth.revoke) |
+| Google Cloud | [Creating and managing API keys](https://docs.cloud.google.com/api-keys/docs/create-manage-api-keys) (Deleting an API key) |
+| npm | [Revoking access tokens](https://docs.npmjs.com/revoking-access-tokens) |
+| Hugging Face | [Access tokens settings](https://huggingface.co/settings/tokens) (per [User access tokens](https://huggingface.co/docs/hub/security-tokens)) |
+| SendGrid | [API keys settings](https://app.sendgrid.com/settings/api_keys) |
+| Twilio | [API keys in the Console](https://www.twilio.com/docs/iam/api-keys/keys-in-console) |
+| Supabase | [Rotate a leaked or compromised API key](https://supabase.com/docs/guides/security/rotate-leaked-api-keys); personal access tokens: [account tokens](https://supabase.com/dashboard/account/tokens) |
+| Postgres | [ALTER ROLE](https://www.postgresql.org/docs/current/sql-alterrole.html) |
+| MySQL | [ALTER USER](https://dev.mysql.com/doc/refman/8.4/en/alter-user.html) |
+
+Git history: looselips never rewrites it. For committed leaks it prints the command from GitHub's
+[Removing sensitive data from a repository](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository):
+`git-filter-repo --sensitive-data-removal --invert-paths --path <file>` (git-filter-repo 2.47+),
+after the rotate-first warning. MCP config values are report-only; for Claude Code it points to
+[`${VAR}` expansion](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json)
+(command, args, env, url, headers).

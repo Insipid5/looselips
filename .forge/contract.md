@@ -19,6 +19,7 @@ scan({
   gitEnv,        // extra env for git (tests/demo isolation)
   now,           // ms epoch, for JWT expiry (default Date.now())
   onProgress,    // ({files, bytes}) => void, throttled to 10/s
+  onFile,        // (file, {agent, context, exposure, sourceId, display}) => void, every file scanned (WP4 fix)
 })
 ```
 
@@ -121,3 +122,13 @@ const findings = c.finish({ ignore });   // ignore from loadIgnore()/parseIgnore
 - The pretty report ends with `Next: npx looselips fix`; WP4 must make that command exist.
 - `test/snapshots/demo.txt` is the byte-stable demo output; regenerate with
   `UPDATE_SNAPSHOTS=1 node --test test/cli.test.js` and review the diff.
+
+## fix / restore (WP4: src/fix.js, src/backup.js, src/rotate.js, src/fixcli.js)
+- `planFix({scanOptions, force})` scans and computes every change in memory (writes nothing);
+  `applyFix(plan, {home})` backs up to `<home>/.looselips/backups/<id>/` (0700 / 0600) and writes
+  each file atomically; `renderFix(plan, {dryRun, outcome, home, color})` is masked.
+- Redaction marker: `[REDACTED:looselips:<fp8>]` (ASCII, JSON-safe, never re-detected).
+- Allow-rules holding a secret are deleted (never rewritten); MCP config values are report-only.
+- `planRestore(home, id, {force})` validates id, dir perms/owner, manifest paths and hashes;
+  `applyRestore(plan)`. `listBackups(home)`, `purgeBackups(home)`.
+- `scan.js` skips any `.looselips` directory in project walks.
