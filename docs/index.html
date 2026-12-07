@@ -89,7 +89,7 @@ footer{border-top:1px solid var(--line);padding:44px 0 60px;color:var(--mute);fo
   <p class="lede">Coding agents write your commands, prompts and tool output to files on disk and sometimes into git. looselips scans those files for secrets, shows them masked, and keeps everything on your machine.</p>
   <div class="cmd"><code><b>$</b> npx looselips --demo</code><button type="button" id="copy" aria-label="Copy command npx looselips --demo">Copy</button></div>
   <p class="sub">The demo runs on a generated fake home and repo. None of your files are read. Then run <code>npx looselips</code> on the real thing.</p>
-  <div class="term"><picture><source media="(prefers-reduced-motion: reduce)" srcset="demo.png"><img src="demo.gif" width="900" height="620" alt="Terminal recording of npx looselips --demo: a report grouped by agent listing a committed Postgres password, a bearer token, a Stripe key and more, all masked, ending with 34 secrets across 5 agents, 1 already pushed, and the hint to run npx looselips fix."></picture></div>
+  <div class="term"><picture><source media="(prefers-reduced-motion: reduce)" srcset="demo.png"><img src="demo.gif" width="900" height="620" alt="Terminal recording of npx looselips --demo: a report grouped by agent listing a committed Postgres password, a bearer token, a Stripe key and more, all masked, ending with 13 secrets in 34 places across 5 agents, 3 in git and 3 pushed, and the hint to run npx looselips fix."></picture></div>
   <p class="cap">Real output of <code>npx looselips --demo</code>, rendered, not mocked up.</p>
 </div>
 
@@ -106,7 +106,7 @@ footer{border-top:1px solid var(--line);padding:44px 0 60px;color:var(--mute);fo
 </section>
 
 <section id="prefix">
-  <p class="k">Why prefix scanners miss this</p>
+  <p class="k">Secrets with no token format</p>
   <h2>A password has no shape.</h2>
   <p class="intro">Press "Yes, and don't ask again" on a database command and Claude Code saves the whole command as an allow-rule. The secret is just an inline environment variable. No <code>sk-</code>, no <code>ghp_</code>, no checksum for a pattern to latch onto. looselips reads the context instead.</p>
   <div class="cmp">
@@ -118,9 +118,9 @@ footer{border-top:1px solid var(--line);padding:44px 0 60px;color:var(--mute);fo
     <div><p class="lbl">looselips output</p>
 <pre><span class="c">CRITICAL</span> <b>Postgres password</b>  <span class="m">****</span>   ×7
 acme-api/.claude/settings.local.json:5
-<span style="color:#ff5c5c">committed to git</span>
+<span style="color:#ff5c5c">committed to git, pushed</span>
 <span class="d">› Bash(PGPASSWORD=**** psql -h db.acme…</span>
-<span class="d">no known token format: prefix scanners miss this</span></pre></div>
+<span class="d">no known token format: found by context</span></pre></div>
   </div>
   <ul class="chips" aria-label="Context rules"><li>inline env assignments</li><li>mysql -p&lt;password&gt;</li><li>passwords in URLs</li><li>Authorization headers</li><li>MCP env and headers</li><li>--token flags</li></ul>
 </section>

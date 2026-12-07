@@ -18,9 +18,9 @@ Ground rules for this whole task:
    npx -y looselips --json -q --no-color
    ```
 
-   Exit code 0 means nothing at or above high, 1 means findings, 2 means an error (one line on stderr). Exit 1 is a normal result, not a failure. To try it without touching their files first, `npx -y looselips --demo` scans a generated fake home.
+   Exit code 0 means nothing at or above high, 1 means findings, 2 means an error (one line on stderr). Exit 1 is a normal result, not a failure. To try it without touching their files first, `npx -y looselips --demo` scans a generated fake home (it always exits 0).
 
-2. From the JSON, use `summary` (`unique`, `occurrences`, `committed`, `pushed`, `bySeverity`), and for each entry in `findings`: `title`, `masked`, `severity`, `exposure`, `agents`, `occurrences`, `noKnownFormat`, and `locations[].display` / `line` / `commit` / `pushed`. Use `display`, never `path`. Also note `skipped` (files not read, with the reason) and `notScanned`.
+2. From the JSON, use `summary` (`unique`, `occurrences`, `committed`, `pushed`, `bySeverity`), and for each entry in `findings`: `title`, `masked`, `severity`, `exposure`, `agents`, `occurrences`, `noKnownFormat`, and `locations[].display` / `line` / `commit` / `pushed`. Use `display`, never `path`. Also note `skipped` (files not read, with the reason), `ignored` (what a `.looselipsignore` hid: say so if it is not zero) and `notScanned`.
 
 3. Report in at most 15 lines:
    - one line: how many unique secrets, in how many places, how many already in git, how many pushed;

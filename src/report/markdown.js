@@ -5,7 +5,9 @@ import { AGENTS, EXPOSURE_LABEL } from '../sources.js';
 import { fmtBytes, plural, sanitize, ignoredLine } from '../text.js';
 
 const esc = (s) => sanitize(s).replace(/[|`*_<>\[\]\\]/g, (ch) => '\\' + ch);
-const code = (s) => '`' + sanitize(s).replace(/`/g, "'") + '`';
+// Inside a table cell a raw | ends the cell and lets markup out of the code span: escape it,
+// and drop < > so nothing can become HTML in a renderer that allows it.
+const code = (s) => '`' + sanitize(s).replace(/`/g, "'").replace(/[<>]/g, '').replace(/\|/g, '\\|') + '`';
 
 export function renderMarkdown(result) {
   const { findings, summary, stats } = result;
@@ -17,7 +19,7 @@ export function renderMarkdown(result) {
   if (!findings.length) {
     L.push('No leaked secrets found.');
   } else {
-    L.push(`**${plural(summary.occurrences, 'secret')} across ${plural(summary.agents, 'agent')} · ${summary.unique} unique · ${summary.committed} already in git${summary.pushed ? ` · ${summary.pushed} already pushed` : ''}**`);
+    L.push(`**${plural(summary.unique, 'secret')} in ${plural(summary.occurrences, 'place')} across ${plural(summary.agents, 'agent')} · ${summary.committed ? `${summary.committed} in git` : 'none in git'}${summary.pushed ? ` · ${summary.pushed} pushed` : ''}**`);
     L.push('');
     L.push('| Severity | Secret | Masked | Agent | Where | Places |');
     L.push('|---|---|---|---|---|---|');

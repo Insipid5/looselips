@@ -57,7 +57,7 @@ ScanResult (deep-frozen; safe to JSON.stringify, contains no secret):
   agents,         // all agent ids, ordered claude-code, codex, gemini, cursor, vscode
   masked,         // safe to print; reveals <= min(6, 25%) of the body, nothing under 16 chars
   fingerprint,    // 8 hex chars (32 bits) of sha256('looselips/v1\0' + secret)
-  noKnownFormat,  // true for context rules: "prefix scanners miss this"
+  noKnownFormat,  // true for context rules: "no known token format: found by context"
   occurrences,    // total places (all locations, even beyond the 100 kept)
   snippet,        // masked + sanitized context of the worst location; for allow-rules the whole rule
   locations: Location[],  // at most 100, worst first

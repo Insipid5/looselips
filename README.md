@@ -36,7 +36,7 @@ Apiiro found 2,539 credentials in 1,994 public GitHub repositories, leaked throu
 > - **Rewrite git history.** It tells you what is in history and which secrets to rotate first.
 > - **Read your logins.** `~/.claude/.credentials.json` and `~/.codex/auth.json` are credential stores by design and are skipped.
 
-## Why prefix scanners miss this
+## Secrets with no token format
 
 Press "Yes, and don't ask again" on a database command and Claude Code saves the whole command as an allow-rule in `.claude/settings.local.json`. The password is an inline environment variable. There is no `sk-` or `ghp_` prefix and no checksum for a pattern to match:
 
@@ -50,9 +50,9 @@ looselips reads the context instead:
 
 ```
  CRITICAL  Postgres password  ****                                         ×7
-           acme-api/.claude/settings.local.json:5  committed to git
+           acme-api/.claude/settings.local.json:5  committed to git, pushed
            › Bash(PGPASSWORD=**** psql -h db.acme.internal -U app -c 'select…
-           no known token format: prefix scanners miss this
+           no known token format: found by context
 ```
 
 Context rules cover assignments to names that mean a credential (`PGPASSWORD=`, `MYSQL_PWD=`, `*_TOKEN=`, `api_key = ...`), `mysql -p<password>`, passwords in connection URLs, `Authorization` headers, `--token` style flags, and MCP `env` and `headers` values. Provider rules cover known formats: GitHub, GitLab, AWS, Stripe, OpenAI, Anthropic, Slack, Google, npm, Hugging Face, SendGrid, Twilio, JWTs (including Supabase service_role keys) and private keys. There is no standalone "high entropy string" rule, so git SHAs, UUIDs and base64 blobs in transcripts do not flood the report.
@@ -121,7 +121,7 @@ npx looselips backups purge    # delete every backup
 
 ## Block new leaks: guard
 
-`guard` adds a pre-commit hook to one repository. Each commit checks its staged changes and stops if they add a secret, printing only the masked value:
+`guard` adds a pre-commit hook to one repository. Each commit checks its staged changes and stops if they add a known token format anywhere, or any secret in an agent file (`.claude/settings*.json`, `.mcp.json` and the rest), printing only the masked value. Context rules such as `DB_PASSWORD=` only run on agent files at commit time, so code is not blocked:
 
 ```sh
 npm i -g looselips
@@ -212,6 +212,8 @@ The SARIF file holds only findings in the repository (home-folder findings are c
 | `1` | findings at or above `--fail-on` |
 | `2` | error (one sanitized line, no stack trace) |
 
+`--demo` always exits `0`: its findings are planted.
+
 ## Options
 
 ```
@@ -261,7 +263,7 @@ Other people's findings, with the source. None of these are looselips benchmarks
 
 **Why are MCP keys in `~/.claude.json` only "low"?** That file is where those keys are meant to live. The same key in a transcript or a committed file is rated by that place instead.
 
-**Is the fingerprint safe to commit in `.looselipsignore`?** It is 8 hex characters (32 bits) of a domain-separated SHA-256: enough to name a secret, too short to confirm a guessed password with certainty, but it does narrow a dictionary search. Don't publish fingerprints of weak passwords you have not rotated.
+**Is the fingerprint safe to commit in `.looselipsignore`?** For a random token, yes. It is 8 hex characters (32 bits) of a domain-separated SHA-256, enough to name a secret in a report. For a weak password it is not: with a list of ten million guesses the chance of a false match is about 0.2%, so a match against a guessed password is almost certainly right. Never publish fingerprints of weak passwords you have not rotated.
 
 **Which platforms?** Linux, macOS and Windows. CI runs the tests on all three with Node 18, 20, 22 and 24.
 

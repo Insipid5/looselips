@@ -25,9 +25,9 @@ export function mask(secret, prefix = '') {
 
 /**
  * Fingerprint of a secret: 8 hex characters (32 bits) of a domain-separated SHA-256.
- * Short on purpose: it identifies a secret within a report and in .looselipsignore, but
- * cannot confirm a guessed weak password with certainty (about 1 in 4 billion values share
- * each fingerprint). See docs/coverage.md "Fingerprints".
+ * It names a secret within a report and in .looselipsignore. It does not protect a weak
+ * password: against a 10-million-word list a false match is about 0.2% likely, so a match
+ * confirms the guess in practice. See docs/coverage.md.
  */
 export function fingerprint(secret) {
   return createHash('sha256').update('looselips/v1\0').update(String(secret)).digest('hex').slice(0, 8);

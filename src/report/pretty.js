@@ -120,12 +120,9 @@ export function renderPretty(result, o = {}) {
 
   // Summary
   L.push(rule());
-  const parts = [
-    c.bold(`${plural(summary.occurrences, 'secret')} across ${plural(summary.agents, 'agent')}`),
-    `${summary.unique} unique`,
-  ];
-  parts.push(summary.committed ? c.red(`${summary.committed} already in git`) : c.green('none in git'));
-  if (summary.pushed) parts.push(c.red(`${summary.pushed} already pushed`));
+  const parts = [c.bold(`${plural(summary.unique, 'secret')} in ${plural(summary.occurrences, 'place')} across ${plural(summary.agents, 'agent')}`)];
+  parts.push(summary.committed ? c.red(`${summary.committed} in git`) : c.green('none in git'));
+  if (summary.pushed) parts.push(c.red(`${summary.pushed} pushed`));
   L.push(`  ${parts.join(c.gray(' · '))}`);
   const urgent = findings.filter((f) => f.severity === 'critical' || f.severity === 'high');
   if (urgent.length) {
@@ -175,7 +172,7 @@ function renderFinding(f, c, width) {
   L.push(`${INDENT}${sanitize(shortPath(loc.display, room))}:${loc.line}  ${expoColor(expo)}`);
   if (loc.context === 'allow-rule' && f.snippet) L.push(`${INDENT}${c.gray('›')} ${clip(sanitize(f.snippet), width - INDENT.length - 3)}`);
   const tags = [];
-  if (f.noKnownFormat && (f.severity === 'critical' || f.severity === 'high')) tags.push('no known token format: prefix scanners miss this');
+  if (f.noKnownFormat && (f.severity === 'critical' || f.severity === 'high')) tags.push('no known token format: found by context');
   const others = f.agents.filter((a) => a !== f.agent).map((a) => AGENTS[a] || a);
   if (others.length) tags.push(`also in ${others.join(', ')}`);
   if (tags.length) L.push(`${INDENT}${c.dim(tags.join(' · '))}`);

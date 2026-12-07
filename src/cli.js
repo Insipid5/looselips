@@ -143,7 +143,8 @@ export async function runScan(o, io = { stdout: process.stdout, stderr: process.
     else if (o.md) io.stdout.write(renderMarkdown(result));
     else if (o.sarif) io.stdout.write(renderSarif(result));
     else io.stdout.write(renderPretty(result, { color, width: io.stdout.columns || 80, demo: o.demo, showTime: !o.demo }));
-    return exitCodeFor(result, o.failOn);
+    // --demo always finds its planted secrets; exit 0 so `npm run demo` does not read as a failure
+    return o.demo ? 0 : exitCodeFor(result, o.failOn);
   } finally {
     if (demo) demo.cleanup();
   }

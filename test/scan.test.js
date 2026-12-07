@@ -286,3 +286,14 @@ test('property: undetected neighbours of a finding (second password, AWS secret,
   const outs = [renderPretty(r), renderJson(r), renderMarkdown(r), renderFix(plan, { dryRun: true, home, diffLines: 10 })].join('\n');
   for (const n of [n1, n2, n3, n4]) assert.equal(leaks(outs, n), null, 'neighbour masked');
 });
+
+test('--md: a | or <tag> in a path cannot break the table or escape the code span', { skip: process.platform === 'win32' && 'file names' }, async () => {
+  const dir = tmpdir();
+  const home = path.join(dir, 'home');
+  const evil = 'a`b |<img src=x>[x](http:evil)';
+  write(path.join(home, '.claude', 'projects', evil, 's.jsonl'), JSON.stringify({ t: `export GITHUB_TOKEN=${makeFaker(31).github()}` }) + '\n');
+  const md = renderMarkdown(await scan({ home, env: {}, includeRepo: false }));
+  assert.ok(!md.includes('<img'), md);
+  const row = md.split('\n').find((l) => l.startsWith('| MEDIUM'));
+  assert.equal(row.replace(/\\\|/g, '').split('|').length, 8, 'six cells');
+});

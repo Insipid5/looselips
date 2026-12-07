@@ -113,7 +113,7 @@ test('pushed: a history commit on a remote-tracking branch is flagged as already
   assert.equal(stripe.locations[0].pushed, true);
   assert.equal(gh.locations[0].pushed, false);
   assert.equal(r.summary.pushed, 1);
-  assert.match(renderPretty(r), /1 already pushed/);
+  assert.match(renderPretty(r), /2 secrets in 2 places across 2 agents · 2 in git · 1 pushed/);
   assert.match(renderPretty(r), /, pushed\)/);
   t.cleanup();
 });

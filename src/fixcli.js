@@ -93,9 +93,12 @@ export async function runFix(o, io = defaultIo) {
     if (o.demo) {
       const after = await scan({ ...scanOptions });
       const left = after.findings.length;
-      const configOnly = after.findings.every((f) => f.locations.every((l) => l.context === 'config' || l.context === 'settings'));
+      const inGit = after.findings.filter((f) => f.locations.some((l) => l.exposure === 'git-history' || l.exposure === 'git-tracked')).length;
+      const inConfig = after.findings.filter((f) => !f.locations.some((l) => l.exposure === 'git-history' || l.exposure === 'git-tracked') && f.locations.every((l) => l.context === 'config' || l.context === 'settings')).length;
+      const other = left - inGit - inConfig;
+      const why = [inGit ? `${inGit} in git (rotate; fix never rewrites history)` : '', inConfig ? `${inConfig} in MCP configs (report only)` : '', other ? `${other} skipped (see "Not changed")` : ''].filter(Boolean).join(', ');
       const c = colors(color);
-      io.stdout.write(`  ${c.bold('Rescan:')} ${plural(left, 'secret')} left${left && configOnly ? ', all in agent configs (report only: editing them would break the server)' : ''}.\n`);
+      io.stdout.write(`  ${c.bold('Rescan:')} ${plural(left, 'secret')} left${left ? `: ${why}` : ''}.\n`);
       io.stdout.write(`  ${c.yellow('demo: the temporary folder is deleted now. None of your files were read or changed.')}\n\n`);
     }
     return outcome.failed.length || plan.changes.some((c) => c.skip) ? 1 : 0;

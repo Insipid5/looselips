@@ -129,10 +129,11 @@ Printed at the bottom of every report:
 - There is no standalone "high entropy string" rule. Context rules (PGPASSWORD=, `-p`, URL
   passwords, Authorization headers, `--token`) use entropy only to reject placeholders.
 - Fingerprints are 8 hex characters (32 bits) of a domain-separated SHA-256. That is enough to
-  name a secret in a report and in `.looselipsignore`, and short on purpose: it cannot confirm a
-  guessed weak password with certainty (about 1 in 4 billion values share each fingerprint), but
-  it does narrow a dictionary search. Do not publish fingerprints of weak passwords you have not
-  rotated.
+  name a secret in a report and in `.looselipsignore`. It does not protect a weak password:
+  checked against a list of ten million guesses, a false match has a chance of about 0.2%, so a
+  match is almost certainly right. Never publish fingerprints of weak passwords you have not
+  rotated. (A fingerprint is not bound to the rule or the path, so the same secret has the same
+  fingerprint everywhere; that is what lets one `.looselipsignore` line accept it.)
 
 ## Rotation links (used by `looselips fix`)
 

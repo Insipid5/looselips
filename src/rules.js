@@ -2,7 +2,7 @@
 //  - provider rules: a known token format (prefix + body). Precise on their own.
 //  - context rules: no token format, found by where they sit (PGPASSWORD=..., mysql -p...,
 //    Authorization: Bearer ..., postgres://user:pass@host). These are the leaks agents write
-//    into allow-rules and transcripts, and the ones prefix scanners cannot see.
+//    into allow-rules and transcripts. They have no token format to match.
 // There is deliberately no standalone entropy rule: entropy only gates context matches.
 
 import { entropy, charClasses, words } from './text.js';

@@ -7,11 +7,11 @@
    CRITICAL  Postgres password  ****                                         ×7
              acme-api/.claude/settings.local.json:5  committed to git, pushed
              › Bash(PGPASSWORD=**** psql -h db.acme.internal -U app -c 'select…
-             no known token format: prefix scanners miss this
+             no known token format: found by context
    CRITICAL  Bearer token  _i8K****42                                        ×2
              acme-api/.claude/settings.local.json:6  committed to git, pushed
              › Bash(curl -s -H "Authorization: Bearer _i8K****42" https://api.…
-             no known token format: prefix scanners miss this
+             no known token format: found by context
    HIGH      Stripe secret key  sk_live_UWII****k7                           ×5
              acme-api/.mcp.json:11  untracked, not ignored
              also in Codex CLI
@@ -47,7 +47,7 @@
              ~/.cursor/mcp.json:9  MCP config
 
   ────────────────────────────────────────────────────────────────────────────
-  34 secrets across 5 agents · 13 unique · 3 already in git · 3 already pushed
+  13 secrets in 34 places across 5 agents · 3 in git · 3 pushed
   Rotate these first: Postgres password, OpenAI API key, Bearer token, Stripe secret key
   Next: npx looselips fix  (backs up first, then redacts transcripts and allow-rules)
   Not scanned: Cursor and Windsurf chat databases, aider, opencode, Copilot CLI, shell history (see docs/coverage.md)

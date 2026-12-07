@@ -51,7 +51,7 @@ test('exit code follows --fail-on', () => {
   assert.equal(exitCodeFor({ findings: [] }, 'info'), 0);
 });
 
-test('--demo: under 2 s, byte-stable (snapshot), never touches the real home, exit 1', () => {
+test('--demo: under 2 s, byte-stable (snapshot), never touches the real home, exit 0', () => {
   const dir = tmpdir();
   const unreadable = path.join(dir, 'locked-home');
   fs.mkdirSync(unreadable);
@@ -62,13 +62,13 @@ test('--demo: under 2 s, byte-stable (snapshot), never touches the real home, ex
   const r = run(['--demo'], { env: { HOME: unreadable, USERPROFILE: unreadable, CLAUDE_CONFIG_DIR: unreadable, CODEX_HOME: unreadable, NO_COLOR: '' } });
   const ms = Date.now() - t0;
   fs.chmodSync(unreadable, 0o700);
-  assert.equal(r.status, 1, r.stderr);
+  assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stderr, '');
   assert.ok(ms < 2000, `${ms} ms`);
   if (process.env.UPDATE_SNAPSHOTS) fs.writeFileSync(SNAPSHOT, r.stdout);
   assert.equal(r.stdout, fs.readFileSync(SNAPSHOT, 'utf8'));
   assert.ok(!r.stdout.includes('\u001b'), 'non-TTY output has no colour');
-  assert.match(r.stdout, /secrets across \d agents · \d+ unique · \d+ already in git/);
+  assert.match(r.stdout, /\d+ secrets in \d+ places across \d agents · \d+ in git · \d+ pushed/);
   assert.match(r.stdout, /Next: npx looselips fix/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -81,7 +81,7 @@ test('colour: NO_COLOR wins, FORCE_COLOR forces, --no-color disables', () => {
 
 test('--demo --json and --md are valid and masked', () => {
   const j = run(['--demo', '--json']);
-  assert.equal(j.status, 1);
+  assert.equal(j.status, 0);
   const data = JSON.parse(j.stdout);
   assert.equal(data.tool, 'looselips');
   assert.equal(data.schemaVersion, 1);
@@ -92,7 +92,7 @@ test('--demo --json and --md are valid and masked', () => {
     assert.ok(['critical', 'high', 'medium', 'low', 'info'].includes(f.severity));
   }
   const md = run(['--demo', '--md']);
-  assert.equal(md.status, 1);
+  assert.equal(md.status, 0);
   assert.match(md.stdout, /^# looselips report/);
 });
 
@@ -130,9 +130,9 @@ test('exit codes: 0 clean, 1 findings, 2 errors', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('--demo --sarif: valid SARIF 2.1.0 on stdout, masked, exit 1; --no-history drops the history finding', () => {
+test('--demo --sarif: valid SARIF 2.1.0 on stdout, masked, exit 0; --no-history drops the history finding', () => {
   const r = run(['--demo', '--sarif']);
-  assert.equal(r.status, 1, r.stderr);
+  assert.equal(r.status, 0, r.stderr);
   const s = JSON.parse(r.stdout);
   assert.equal(s.version, '2.1.0');
   assert.ok(s.runs[0].results.some((x) => x.properties.exposure === 'git-history'));
