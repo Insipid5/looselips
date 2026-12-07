@@ -55,3 +55,21 @@ test('snippets mask other token-shaped runs, keep words and paths readable', () 
   assert.ok(s.includes('db.acme.internal'));
   assert.ok(s.includes('/usr/local/bin/tool'));
 });
+
+test('a key found from its END line shows only the END line; id:secret masks the left half too; a cut window never shows part of a long run', () => {
+  const end = ['-----END', 'RSA PRIVATE', 'KEY-----'].join(' ');
+  assert.equal(mask(`${end}\nbt7QxR9aLm2Pz8KwVn4YyW`, end), `${end}****`);
+  const out = maskRuns('auth Xa3zSJkq:hQ7pZk2mWx9 done');
+  assert.ok(!out.includes('Xa3zSJkq'), out);
+  assert.match(maskRuns('user:hQ7pZk2mWx9'), /^user:/);
+  // a match 50 characters into a long undetected value: the window starts mid-value
+  const long = 'zq8Wm3Kp' + 'Lr5Tn2Vb'.repeat(5);
+  const f = makeFaker(88);
+  const pw = f.password(16);
+  const filler = ' and the main database '; // 23 characters: the window starts 6 characters before the end of `long`
+  const text = `${long}${filler}PGPASSWORD=${pw} psql`;
+  const r = detectText(text);
+  const m = r.matches.find((x) => x.secret === pw);
+  const snip = snippetFor(r.text, m, false, r.matches);
+  assert.ok(!snip.includes(long.slice(-6)), snip);
+});

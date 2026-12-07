@@ -23,7 +23,7 @@ import path from 'node:path';
 import { scan, scanFile } from './scan.js';
 import { detectLine, LINE_PREFIX, LINE_SUFFIX } from './detect.js';
 import { mask, fingerprint } from './mask.js';
-import { maskRuns } from './findings.js';
+import { maskRuns, widen } from './findings.js';
 import { repoRoot, git } from './git.js';
 import { createBackup, atomicWrite, backupsRoot } from './backup.js';
 import { rotationFor } from './rotate.js';
@@ -549,6 +549,7 @@ function window(old, spans, replace, width = 96) {
   if (spans[0].start > 0 && nl1 >= s0) s0 = nl1 + 2;
   const nl2 = old.indexOf('\\n', spans[spans.length - 1].end);
   if (nl2 >= 0 && nl2 < e0) e0 = nl2;
+  [s0, e0] = widen(old, s0, e0); // mask whole runs, then cut
   let out = '';
   let at = s0;
   for (const sp of spans) {

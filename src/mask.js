@@ -14,7 +14,7 @@ const STARS = '****';
 export function mask(secret, prefix = '') {
   const s = String(secret);
   const pre = prefix && s.startsWith(prefix) ? prefix : '';
-  if (pre.startsWith('-----BEGIN')) return pre + STARS; // a key body is never shown
+  if (pre.startsWith('-----')) return pre + STARS; // a key body is never shown (BEGIN or END line)
   const body = s.slice(pre.length);
   if (s.length < 16 || body.length < 16) return pre + STARS;
   const reveal = Math.min(6, Math.floor(body.length * 0.25));

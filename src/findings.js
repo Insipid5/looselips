@@ -161,6 +161,7 @@ export function snippetFor(text, m, allowRule, all) {
     if (nl1 >= s) s = nl1 + 1;
     const nl2 = text.indexOf('\n', m.end);
     if (nl2 >= 0 && nl2 < e) e = nl2;
+    [s, e] = widen(text, s, e);
   }
   // Mask every match in the window (not only this one), and every token-shaped run between them.
   const spans = (all && all.length ? all : [m]).filter((x) => x.end > s && x.start < e).sort((a, b) => a.start - b.start);
@@ -198,6 +199,17 @@ function closingRule(text, s) {
  * `NAME=` / `name:` in front of a value and the scheme and host of a URL stay readable.
  * Runs of 16+ that look random are masked as before (a few characters may show).
  */
+/**
+ * Move a window's edges out to the ends of the runs they cut (at most 64 characters each way),
+ * so masking sees whole runs: a cut piece of a long value could be short enough to show.
+ */
+export function widen(text, s, e) {
+  const RUN = /[^\s"'`()[\]{}<>,;|&\\]/; // a JSON escape (\n) also ends a run here
+  for (let k = 0; k < 64 && s > 0 && RUN.test(text[s - 1]) && RUN.test(text[s]) && !/\\[nrt]$/.test(text.slice(Math.max(0, s - 2), s)); k++) s--;
+  for (let k = 0; k < 64 && e < text.length && RUN.test(text[e]) && RUN.test(text[e - 1]); k++) e++;
+  return [s, e];
+}
+
 export function maskRuns(s) {
   return s.replace(/[^\s"'`()[\]{}<>,;|&]+/g, maskRun);
 }
@@ -209,7 +221,8 @@ function maskRun(run) {
   if (/^REDACTED:looselips(:[0-9a-f]{8})?$/.test(run) || /^\*+$/.test(run)) return run;
   const url = /^([a-z][a-z0-9+.-]{1,20}:\/\/[^/?#@:\s]+)(.*)$/i.exec(run);
   if (url && !url[2].includes('@')) return url[1] + (url[2].length >= 8 ? maskRun(url[2]) : url[2]);
-  const named = /^([A-Za-z_][A-Za-z0-9_.-]*[=:])(.+)$/.exec(run);
+  // `x:` is a name only without digits: in `id:secret` the left half may be a secret too
+  const named = /^([A-Za-z_][A-Za-z0-9_.-]*=|[A-Za-z_][A-Za-z_.-]*:)(.+)$/.exec(run);
   if (named) return named[1] + (named[2].length >= 8 || /\d/.test(named[2]) ? maskValue(named[2]) : named[2]);
   return maskValue(run);
 }

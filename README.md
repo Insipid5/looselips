@@ -30,7 +30,7 @@ Apiiro found 2,539 credentials in 1,994 public GitHub repositories, leaked throu
 > **What looselips will never do**
 >
 > - **Send anything.** A scan makes no network calls (a test enforces it) and has zero dependencies. Read the source.
-> - **Print a full secret.** Every value is masked in the terminal, `--json`, `--md`, `--sarif` and guard output. There is no `--reveal` flag.
+> - **Print a full secret.** Every value is masked in the terminal, `--json`, `--md`, `--sarif` and guard output. There is no `--reveal` flag. The context around a finding masks every value that looks like a secret; an unrecognised value shorter than 8 characters (`-p hunter2`) can still show there.
 > - **Change a file during a scan.** Only `fix` edits files, and it backs them up first. `restore` puts them back byte for byte.
 > - **Widen a permission.** `fix` deletes an allow-rule that holds a secret; it never writes a broader rule in its place.
 > - **Rewrite git history.** It tells you what is in history and which secrets to rotate first.
