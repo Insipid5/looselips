@@ -9,6 +9,7 @@ import { renderJson } from './report/json.js';
 import { renderMarkdown } from './report/markdown.js';
 import { SEVERITIES, severityRank } from './sources.js';
 import { fmtBytes, sanitize } from './text.js';
+import { runGuard, GUARD_HELP } from './guard.js';
 
 export const HELP = `looselips ${VERSION}
 Your AI agents talk. looselips finds what they leaked.
@@ -16,6 +17,8 @@ Your AI agents talk. looselips finds what they leaked.
 Usage
   npx looselips --demo          see it on a generated fake home and repo first
   npx looselips [scan] [path]   scan your agent folders and the project at path (default .)
+  looselips guard install|uninstall|status [path]
+                                pre-commit hook that blocks commits adding secrets (see guard --help)
 
 Options
   --json                print the full result as JSON (masked) to stdout
@@ -64,6 +67,13 @@ export function parseArgs(argv) {
     else if (a.startsWith('-') && a !== '-') throw new Error(`unknown option ${a} (see --help)`);
     else rest.push(a);
   }
+  if (rest[0] === 'guard') {
+    const GUARD_VERBS = ['install', 'uninstall', 'status', 'run'];
+    if (rest[1] !== undefined && !GUARD_VERBS.includes(rest[1])) throw new Error(`guard: unknown command ${rest[1]} (install, uninstall, status)`);
+    if (rest.length > 3) throw new Error('guard takes at most one path');
+    if (o.help || !rest[1]) o.help = 'guard';
+    return Object.assign(o, { command: 'guard', guard: rest[1], path: rest[2] || null });
+  }
   if (rest[0] === 'scan') rest.shift();
   if (rest.length > 1) throw new Error('scan takes at most one path');
   if (rest.length) o.path = rest[0];
@@ -109,6 +119,7 @@ export async function runScan(o, io = { stdout: process.stdout, stderr: process.
 
 export const COMMANDS = {
   scan: runScan,
+  guard: runGuard,
 };
 
 export async function main(argv, io = { stdout: process.stdout, stderr: process.stderr, env: process.env }) {
@@ -120,7 +131,7 @@ export async function main(argv, io = { stdout: process.stdout, stderr: process.
     return 2;
   }
   if (o.help) {
-    io.stdout.write(HELP + '\n');
+    io.stdout.write((o.help === 'guard' ? GUARD_HELP : HELP) + '\n');
     return 0;
   }
   if (o.version) {
