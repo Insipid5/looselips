@@ -38,7 +38,7 @@ export function pushedCommits(root, gitOpts = {}) {
   try {
     const refs = git(root, ['for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes/'], gitOpts).trim();
     if (!refs) return null;
-    const out = git(root, ['log', '--remotes', '--format=%H', '--', ...HISTORY_PATHSPECS], gitOpts);
+    const out = git(root, ['log', '--remotes', '--no-show-signature', '--format=%H', '--', ...HISTORY_PATHSPECS], gitOpts);
     return new Set(out.split('\n').filter(Boolean));
   } catch {
     return null;
@@ -62,6 +62,7 @@ export function walkHistory(root, onLine, o = {}) {
         'log',
         '--all',
         '--no-merges',
+        '--no-show-signature',
         '-p',
         '--unified=0',
         '--no-color',

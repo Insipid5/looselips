@@ -143,11 +143,11 @@ export function inspect(dir, o = {}) {
   const gitDir = git(root, ['rev-parse', '--absolute-git-dir'], gitOpts).trim();
   const commonRaw = git(root, ['rev-parse', '--git-common-dir'], gitOpts).trim();
   const commonDir = path.resolve(root, commonRaw);
-  const hooksRaw = git(root, ['rev-parse', '--git-path', 'hooks'], gitOpts).trim();
+  const hooksRaw = git(root, ['rev-parse', '--git-path', 'hooks'], { ...gitOpts, realHooksPath: true }).trim();
   const hooksDir = path.resolve(root, hooksRaw);
   let hooksPath = '';
   try {
-    hooksPath = git(root, ['config', '--get', 'core.hooksPath'], gitOpts).trim();
+    hooksPath = git(root, ['config', '--get', 'core.hooksPath'], { ...gitOpts, realHooksPath: true }).trim();
   } catch {}
   const hook = path.join(hooksDir, 'pre-commit');
   const content = read(hook);
