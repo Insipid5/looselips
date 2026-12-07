@@ -19,6 +19,8 @@ scan({
   gitEnv,        // extra env for git (tests/demo isolation)
   now,           // ms epoch, for JWT expiry (default Date.now())
   onProgress,    // ({files, bytes}) => void, throttled to 10/s
+  history,       // WP3: default true; git history of agent files (needs includeRepo and a repo)
+  maxCommits,    // WP3: history bound, commits that touch agent files (default 10000; hitting it is reported in errors)
 })
 ```
 
@@ -30,8 +32,8 @@ ScanResult (deep-frozen; safe to JSON.stringify, contains no secret):
   root,          // repo root (or scanned dir) or null
   repoName,      // basename used in display paths
   findings: Finding[],                 // sorted: severity desc, occurrences desc, title, fingerprint
-  summary: { unique, occurrences, agents, committed, bySeverity: {critical, high, medium, low, info} },
-  stats: { files, bytes, durationMs },
+  summary: { unique, occurrences, agents, committed, pushed, bySeverity: {critical, high, medium, low, info} },
+  stats: { files, bytes, durationMs, historyCommits? },   // historyCommits only when history was scanned
   skipped: [{ path, display, reason: 'too-large'|'binary'|'unreadable'|'symlink', bytes? }],
   errors: string[],                    // sanitized one-liners (e.g. git failed)
   sources: [{ id, files }],            // e.g. 'claude-code:transcripts', 'repo:cursor'
@@ -67,12 +69,22 @@ Location = {
   context,        // 'allow-rule'|'settings'|'config'|'transcript'|'history'
   exposure,       // 'git-history'|'git-tracked'|'repo-untracked'|'repo-ignored'|'project-file'|'home-transcript'|'home-history'|'home-allow-rule'|'home-config'
   severity,       // EXPOSURE_SEVERITY[exposure]
-  commit?,        // WP3: full sha for git-history locations
+  commit?,        // WP3: full sha for git-history locations (the commit that added the line)
+  pushed?,        // WP3: git-history only, and only when the repo has remote-tracking refs:
+                  //      true when that commit is on a remote branch
 }
 ```
 
 Exposure -> severity is `EXPOSURE_SEVERITY` in src/sources.js. WP3 adds `git-history` locations
 (severity critical) through the collector, not by building findings by hand.
+
+History (src/history.js, WP3): `git log --all --no-merges -p -U0 --no-ext-diff --no-textconv
+-- <REPO_FILES pathspecs>`; every added line goes through the same `lineEmitter` as files
+(src/scan.js). A secret that is still in the same tracked file at HEAD gets no history location
+(no double count). Shallow clones add an error line; the Action fails on them.
+SARIF (src/report/sarif.js): repo findings only (home-only ones counted in
+run.properties.homeFindingsOmitted); `partialFingerprints.primaryLocationLineHash` is set from
+rule + path + fp8 so upload-sarif never hashes the secret's source line.
 
 ## Detection primitives (src/detect.js) — in-process only, hold raw secrets
 
@@ -110,7 +122,7 @@ const findings = c.finish({ ignore });   // ignore from loadIgnore()/parseIgnore
 - `buildDemo()` -> `{dir, home, repo, gitEnv, cleanup}`, `DEMO_NOW`; `makeFaker(seed)` (src/fake.js)
   builds token-shaped fakes at runtime. Never commit a token-shaped string (test/network.test.js
   scans the whole repo for one).
-- Renderers: `renderPretty(result, {color, width, demo, showTime})`, `renderJson`, `renderMarkdown`.
+- Renderers: `renderPretty(result, {color, width, demo, showTime})`, `renderJson`, `renderMarkdown`, `renderSarif`.
 
 ## CLI (src/cli.js)
 - `COMMANDS` maps a command name to `async (options, io) => exitCode`. Register `fix`, `restore`,

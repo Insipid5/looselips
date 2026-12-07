@@ -37,3 +37,9 @@ export function leaks(out, secret, prefix = '') {
   }
   return null;
 }
+
+/** file:// URL of a local path, for `git clone --depth` (works on Windows drive paths too). */
+export function fileUrl(p) {
+  const f = p.split(path.sep).join('/');
+  return 'file://' + (f.startsWith('/') ? '' : '/') + f;
+}

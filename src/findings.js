@@ -49,6 +49,7 @@ export function createCollector() {
         exposure,
         severity,
         ...(where.commit ? { commit: where.commit } : {}),
+        ...(where.commit && typeof where.pushed === 'boolean' ? { pushed: where.pushed } : {}),
       });
     },
     /** @param {{ignore?: {suppress(f): boolean}}} o */

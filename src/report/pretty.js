@@ -90,7 +90,8 @@ export function renderPretty(result, o = {}) {
   L.push('');
   L.push(`  ${c.coralBold('looselips')} ${c.gray(result.version)}  ${c.dim('your AI agents talk. here is what they leaked.')}`);
   const time = o.showTime && stats.durationMs !== undefined ? ` in ${(stats.durationMs / 1000).toFixed(1)}s` : '';
-  L.push(`  ${c.gray(`Read ${plural(stats.files, 'file')} (${fmtBytes(stats.bytes)})${time} · sent nothing · changed nothing`)}`);
+  const hist = stats.historyCommits ? ` and ${plural(stats.historyCommits, 'commit')}` : '';
+  L.push(`  ${c.gray(`Read ${plural(stats.files, 'file')}${hist} (${fmtBytes(stats.bytes)})${time} · sent nothing · changed nothing`)}`);
   if (o.demo) L.push(`  ${c.gray('demo: a generated fake home and repo. None of your files were read.')}`);
   L.push('');
 
@@ -124,6 +125,7 @@ export function renderPretty(result, o = {}) {
     `${summary.unique} unique`,
   ];
   parts.push(summary.committed ? c.red(`${summary.committed} already in git`) : c.green('none in git'));
+  if (summary.pushed) parts.push(c.red(`${summary.pushed} already pushed`));
   L.push(`  ${parts.join(c.gray(' · '))}`);
   const urgent = findings.filter((f) => f.severity === 'critical' || f.severity === 'high');
   if (urgent.length) {
@@ -164,7 +166,7 @@ function renderFinding(f, c, width) {
   const gap = Math.max(2, width - visible(left) - visible(count) - 1);
   L.push(count ? left + ' '.repeat(gap) + count : left);
   const loc = f.locations[0];
-  const expo = loc.commit ? `${SHORT[loc.exposure]} (${loc.commit.slice(0, 7)})` : SHORT[loc.exposure] || loc.exposure;
+  const expo = loc.commit ? `${SHORT[loc.exposure]} (${loc.commit.slice(0, 7)}${loc.pushed ? ', pushed' : ''})` : SHORT[loc.exposure] || loc.exposure;
   const expoColor = EXPOSURE_SEVERITY[loc.exposure] === 'critical' ? c.red : EXPOSURE_SEVERITY[loc.exposure] === 'high' ? c.coral : c.gray;
   const room = Math.max(24, width - INDENT.length - expo.length - 3 - String(loc.line).length - 1);
   L.push(`${INDENT}${sanitize(shortPath(loc.display, room))}:${loc.line}  ${expoColor(expo)}`);

@@ -10,6 +10,8 @@ import { detectText } from './detect.js';
 import { homeSources, REPO_FILES, repoFileFor, NOT_SCANNED } from './sources.js';
 import { git, repoRoot, z } from './git.js';
 import { createCollector } from './findings.js';
+import { walkHistory, isShallow, pushedCommits } from './history.js';
+import { secretKey } from './mask.js';
 import { loadIgnore } from './ignore.js';
 import { sanitize } from './text.js';
 
@@ -32,6 +34,8 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', 'vendor', 'dis
  * @property {string}  [ignoreFile]    default <root>/.looselipsignore
  * @property {object}  [gitEnv]        extra env for git (tests / demo isolation)
  * @property {number}  [now]           ms epoch used for JWT expiry (default Date.now())
+ * @property {boolean} [history]       scan the git history of agent files (default true; needs includeRepo)
+ * @property {number}  [maxCommits]    history bound: commits that touch agent files (default 10000)
  * @property {(p: {files: number, bytes: number}) => void} [onProgress]
  */
 
@@ -68,12 +72,26 @@ export async function scan(options = {}) {
   };
 
   // 1. Project / repository (first: its exposure is the stronger one)
+  let history = null;
   if (options.includeRepo !== false) {
     if (root) {
+      // Remember which secrets are still in a tracked file at HEAD: history then reports only
+      // what is no longer visible there (deleted, rotated out, or under another path).
+      const base = state.collector;
+      const atHead = new Set();
+      state.collector = {
+        add(m, where, ctx) {
+          if (where.exposure === 'git-tracked') atHead.add(secretKey(m.secret) + '\0' + where.display);
+          base.add(m, where, ctx);
+        },
+        finish: (o) => base.finish(o),
+      };
       for (const f of listRepoFiles(root, gitOpts, state)) {
         const spec = repoFileFor(f.rel);
         scanOne(path.join(root, ...f.rel.split('/')), { agent: spec.agent, context: spec.context, exposure: f.exposure, sourceId: `repo:${spec.agent}` });
       }
+      state.collector = base;
+      if (options.history !== false) history = scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCommits: options.maxCommits });
     } else {
       for (const rel of walkProject(target)) {
         const spec = repoFileFor(rel);
@@ -101,6 +119,7 @@ export async function scan(options = {}) {
     occurrences: findings.reduce((n, f) => n + f.occurrences, 0),
     agents: agents.size,
     committed: findings.filter((f) => f.locations.some((l) => l.exposure === 'git-tracked' || l.exposure === 'git-history')).length,
+    pushed: findings.filter((f) => f.locations.some((l) => l.pushed === true)).length,
     bySeverity: Object.fromEntries(['critical', 'high', 'medium', 'low', 'info'].map((s) => [s, findings.filter((f) => f.severity === s).length])),
   };
   return Object.freeze({
@@ -111,12 +130,56 @@ export async function scan(options = {}) {
     repoName,
     findings,
     summary: Object.freeze(summary),
-    stats: Object.freeze({ files: state.files, bytes: state.bytes, durationMs: Date.now() - t0 }),
+    stats: Object.freeze({ files: state.files, bytes: state.bytes, durationMs: Date.now() - t0, ...(history ? { historyCommits: history.commits } : {}) }),
     skipped: Object.freeze(state.skipped.map((s) => Object.freeze(s))),
     errors: Object.freeze(state.errors),
     sources: Object.freeze([...state.sources].map(([id, files]) => Object.freeze({ id, files }))),
     notScanned: NOT_SCANNED,
   });
+}
+
+/** Lines added to agent files anywhere in git history, as `git-history` locations. */
+function scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCommits }) {
+  if (isShallow(root, gitOpts)) {
+    state.errors.push('shallow clone: git history is incomplete, so older leaks can be missed (in CI: actions/checkout with fetch-depth: 0)');
+  }
+  const pushed = pushedCommits(root, gitOpts);
+  let cur = null;
+  let curKey = '';
+  const res = walkHistory(
+    root,
+    (e) => {
+      const key = `${e.commit}\0${e.rel}\0${e.hunk}`;
+      if (key !== curKey) {
+        curKey = key;
+        const file = path.join(root, ...e.rel.split('/'));
+        const shown = display(file);
+        if (ignore.skipPath(shown)) {
+          cur = null;
+          return;
+        }
+        const spec = repoFileFor(e.rel);
+        const meta = { file, display: shown, agent: spec.agent, context: spec.context, exposure: 'git-history', sourceId: `repo:${spec.agent}`, commit: e.commit };
+        if (pushed) meta.pushed = pushed.has(e.commit);
+        cur = lineEmitter(
+          (m, where, ctx) => {
+            if (atHead.has(secretKey(m.secret) + '\0' + where.display)) return;
+            state.collector.add(m, where, ctx);
+          },
+          meta,
+          { json: isJsonFile(file), now },
+        );
+      }
+      if (cur) {
+        state.bytes += e.text.length + 1;
+        cur.line(e.text, e.line);
+      }
+    },
+    { gitOpts, maxCommits },
+  );
+  if (res.error) state.errors.push(res.error);
+  if (res.truncated) state.errors.push(`git history: stopped after ${res.commits} commits that touch agent files`);
+  return res;
 }
 
 function safeReal(p) {
@@ -253,41 +316,15 @@ export function scanFile(file, meta, state, { maxFileBytes, now }) {
       state.skipped.push({ path: file, display: meta.display, reason: 'too-large', bytes: size });
       return;
     }
-    const json = /\.jsonl?$/i.test(file) || /(^|[\\/])\.claude\.json/.test(file);
+    const json = isJsonFile(file);
     const decoder = new StringDecoder('utf8');
     const buf = Buffer.allocUnsafe(Math.min(CHUNK, Math.max(size, 1)));
     let carry = '';
     let lineNo = 1;
     let lineOffset = 0;
     let first = true;
-    let pem = null;
-    let prevFlag = '';
-    const emit = (seg, keepUntil) => {
-      // Pretty-printed JSON puts ["--token", "value"] on two lines: join a dangling flag.
-      const lead = prevFlag && keepUntil === undefined ? prevFlag + ' ' : '';
-      prevFlag = '';
-      const { text, matches } = detectText(lead + seg, { json, now });
-      for (const m of matches) {
-        if (m.rawStart < lead.length) continue;
-        const at = m.rawStart - lead.length;
-        if (keepUntil !== undefined && at >= keepUntil) continue;
-        state.collector.add(m, { ...meta, file, line: lineNo, column: lineOffset + at + 1 }, { text, matches });
-      }
-      if (keepUntil === undefined && seg.length < 200 && /^\s*"--?[A-Za-z][\w-]*",\s*$/.test(seg)) prevFlag = seg.trim();
-      // A PEM header alone on its line: look at the next lines too.
-      if (!matches.length && seg.includes('PRIVATE KEY-----')) pem = { head: seg, line: lineNo, lines: 0 };
-      else if (pem && keepUntil === undefined) {
-        pem.head += '\n' + seg;
-        pem.lines++;
-        if (pem.lines >= 2 || seg.includes('-----END')) {
-          const r = detectText(pem.head, { json: false, now });
-          for (const m of r.matches.filter((x) => x.rule === 'private-key')) {
-            state.collector.add(m, { ...meta, file, line: pem.line, column: m.rawStart + 1 }, { text: r.text, matches: r.matches });
-          }
-          pem = null;
-        }
-      }
-    };
+    const lines = lineEmitter((m, where, ctx) => state.collector.add(m, where, ctx), { ...meta, file }, { json, now });
+    const emit = (seg, keepUntil) => lines.emit(seg, lineNo, lineOffset, keepUntil);
     let n;
     while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
       if (first) {
@@ -323,6 +360,55 @@ export function scanFile(file, meta, state, { maxFileBytes, now }) {
   } finally {
     fs.closeSync(fd);
   }
+}
+
+export const isJsonFile = (file) => /\.jsonl?$/i.test(file) || /(^|[\\/])\.claude\.json/.test(file);
+
+/**
+ * Line-level detection shared by file scanning and git history: joins a dangling
+ * `"--flag",` with the next line (pretty-printed JSON args) and a lone PEM header with the
+ * next lines. `sink(match, where, ctx)` receives every match; matches stay in memory only.
+ * emit(seg, lineNo, lineOffset, keepUntil): keepUntil set means seg is a non-final segment of
+ * a long line and matches starting at or after it are left to the next segment.
+ */
+export function lineEmitter(sink, meta, { json, now }) {
+  let pem = null;
+  let prevFlag = '';
+  return {
+    emit(seg, lineNo, lineOffset, keepUntil) {
+      const lead = prevFlag && keepUntil === undefined ? prevFlag + ' ' : '';
+      prevFlag = '';
+      const { text, matches } = detectText(lead + seg, { json, now });
+      for (const m of matches) {
+        if (m.rawStart < lead.length) continue;
+        const at = m.rawStart - lead.length;
+        if (keepUntil !== undefined && at >= keepUntil) continue;
+        sink(m, { ...meta, line: lineNo, column: lineOffset + at + 1 }, { text, matches });
+      }
+      if (keepUntil === undefined && seg.length < 200 && /^\s*"--?[A-Za-z][\w-]*",\s*$/.test(seg)) prevFlag = seg.trim();
+      if (!matches.length && seg.includes('PRIVATE KEY-----')) pem = { head: seg, line: lineNo, lines: 0 };
+      else if (pem && keepUntil === undefined) {
+        pem.head += '\n' + seg;
+        pem.lines++;
+        if (pem.lines >= 2 || seg.includes('-----END')) {
+          const r = detectText(pem.head, { json: false, now });
+          for (const m of r.matches.filter((x) => x.rule === 'private-key')) {
+            sink(m, { ...meta, line: pem.line, column: m.rawStart + 1 }, { text: r.text, matches: r.matches });
+          }
+          pem = null;
+        }
+      }
+    },
+    /** A whole line of any length, cut into overlapping segments. */
+    line(text, lineNo) {
+      if (text.length <= SEG + OVERLAP) return this.emit(text, lineNo, 0);
+      for (let off = 0; off < text.length; off += SEG) {
+        const last = off + SEG + OVERLAP >= text.length;
+        this.emit(text.slice(off, off + SEG + OVERLAP), lineNo, off, last ? undefined : SEG);
+        if (last) break;
+      }
+    },
+  };
 }
 
 function progress(state) {
