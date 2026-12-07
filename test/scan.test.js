@@ -171,6 +171,13 @@ test('repo agent files that are symlinks or FIFOs are skipped and reported, neve
   const reasons = r.skipped.map((x) => `${x.display}:${x.reason}`).sort();
   assert.deepEqual(reasons, fifo.status === 0 ? ['repo/.claude/settings.local.json:symlink', 'repo/.mcp.json:special-file'] : ['repo/.claude/settings.local.json:symlink']);
   assert.match(renderPretty(r), /skipped: [^\n]*symlink/);
+  // a tracked agent file whose parent directory is swapped for a link to an outside folder
+  fs.rmSync(path.join(repo, '.claude'), { recursive: true });
+  write(path.join(dir, 'outside', 'settings.local.json'), fs.readFileSync(outside, 'utf8'));
+  fs.symlinkSync(path.join(dir, 'outside'), path.join(repo, '.claude'), 'dir');
+  const r2 = await scan({ path: repo, includeHome: false, gitEnv: env });
+  assert.equal(r2.findings.length, 0, 'nothing outside the repo is read through a linked parent');
+  assert.ok(r2.skipped.some((x) => x.display === 'repo/.claude/settings.local.json' && x.reason === 'symlink'));
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

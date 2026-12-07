@@ -7,7 +7,10 @@
 // colour, no pager (see git.js). Bounded: at most `maxCommits` commits that touch agent files,
 // and git output is capped; when a bound is hit it is reported, never silent.
 
-import { git } from './git.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { git, z } from './git.js';
 import { REPO_FILES, repoFileFor } from './sources.js';
 import { sanitize } from './text.js';
 
@@ -40,6 +43,44 @@ export function pushedCommits(root, gitOpts = {}) {
     if (!refs) return null;
     const out = git(root, ['log', '--remotes', '--no-show-signature', '--format=%H', '--', ...HISTORY_PATHSPECS], gitOpts);
     return new Set(out.split('\n').filter(Boolean));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * When HEAD itself is on a remote branch, every tracked file that has no change since HEAD has
+ * been pushed as it is, whichever commit (a merge included) brought a line in. Returns the set
+ * of changed paths among `rels` (repo-relative, regular files the scan read), or null when
+ * HEAD is not on a remote branch.
+ */
+export function headPushedExcept(root, rels, gitOpts = {}) {
+  try {
+    if (!rels.length || !git(root, ['branch', '-r', '--contains', 'HEAD', '--format=%(refname)'], gitOpts).trim()) return null;
+    // Compare each file with its blob at HEAD by hash, in node: git never reads the work tree
+    // here, so no clean filter or fsmonitor of the scanned repo can run.
+    const specs = rels.map((r) => `:(literal)${r}`);
+    const atHead = new Map();
+    for (const rec of z(git(root, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD', '--', ...specs], gitOpts))) {
+      const m = /^\d+ blob ([0-9a-f]+)\t(.*)$/s.exec(rec);
+      if (m) atHead.set(m[2], m[1]);
+    }
+    const changed = new Set();
+    for (const rel of rels) {
+      const oid = atHead.get(rel);
+      let same = false;
+      if (oid) {
+        try {
+          const buf = fs.readFileSync(path.join(root, ...rel.split('/')));
+          const h = createHash(oid.length === 64 ? 'sha256' : 'sha1');
+          h.update(`blob ${buf.length}\0`);
+          h.update(buf);
+          same = h.digest('hex') === oid;
+        } catch {}
+      }
+      if (!same) changed.add(rel);
+    }
+    return changed;
   } catch {
     return null;
   }

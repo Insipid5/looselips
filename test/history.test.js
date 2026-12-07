@@ -91,6 +91,32 @@ test('pushed: a secret still at HEAD whose commit is on a remote counts as pushe
   t.cleanup();
 });
 
+test('pushed: a secret that came in through a merge commit, pushed and still at HEAD, counts as pushed', async () => {
+  const t = newRepo();
+  write(path.join(t.repo, 'README.md'), 'x\n');
+  t.g('add', '.');
+  t.g('commit', '-qm', 'base');
+  t.g('checkout', '-qb', 'side');
+  write(path.join(t.repo, 'side.txt'), 'side\n');
+  t.g('add', '.');
+  t.g('commit', '-qm', 'side');
+  t.g('checkout', '-q', '-');
+  write(path.join(t.repo, 'main.txt'), 'main\n');
+  t.g('add', '.');
+  t.g('commit', '-qm', 'main');
+  t.g('merge', '-q', '--no-commit', '--no-ff', 'side');
+  write(path.join(t.repo, '.claude', 'settings.local.json'), allowRule(makeFaker(306).password(16)));
+  t.g('add', '.');
+  t.g('commit', '-qm', 'merge (adds the secret)');
+  t.g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const r = await scan({ path: t.repo, includeHome: false, gitEnv: t.env });
+  assert.equal(r.summary.pushed, 1);
+  // a change in the work tree since HEAD: no longer the pushed copy
+  write(path.join(t.repo, '.claude', 'settings.local.json'), allowRule(makeFaker(307).password(16)));
+  assert.equal((await scan({ path: t.repo, includeHome: false, gitEnv: t.env })).summary.pushed, 0);
+  t.cleanup();
+});
+
 test('pushed: a history commit on a remote-tracking branch is flagged as already pushed', async () => {
   const t = newRepo();
   const tok = makeFaker(302).stripe();

@@ -10,7 +10,7 @@ import { detectText } from './detect.js';
 import { homeSources, REPO_FILES, repoFileFor, NOT_SCANNED } from './sources.js';
 import { git, repoRoot, z } from './git.js';
 import { createCollector } from './findings.js';
-import { walkHistory, isShallow, pushedCommits } from './history.js';
+import { walkHistory, isShallow, pushedCommits, headPushedExcept } from './history.js';
 import { secretKey } from './mask.js';
 import { loadIgnore } from './ignore.js';
 import { sanitize } from './text.js';
@@ -97,21 +97,24 @@ export async function scan(options = {}) {
         finish: (o) => base.finish(o),
         setPushed: (fn) => base.setPushed(fn),
       };
+      const trackedFiles = [];
+      const realRoot = safeReal(root);
       for (const f of listRepoFiles(root, gitOpts, state)) {
         const spec = repoFileFor(f.rel);
         const abs = path.join(root, ...f.rel.split('/'));
         // Never follow a link out of the repo (a PR could point .mcp.json at any file on the
         // runner) and never open a FIFO or device (it would block): lstat, regular files only.
-        const kind = repoFileKind(abs);
+        const kind = repoFileKind(abs, realRoot);
         if (kind === 'missing') continue; // tracked but deleted in the work tree
         if (kind !== 'file') {
           state.skipped.push({ path: abs, display: display(abs), reason: kind });
           continue;
         }
+        if (f.exposure === 'git-tracked') trackedFiles.push(f.rel);
         scanOne(abs, { agent: spec.agent, context: spec.context, exposure: f.exposure, sourceId: `repo:${spec.agent}` });
       }
       state.collector = base;
-      if (options.history !== false) history = scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCommits: options.maxCommits });
+      if (options.history !== false) history = scanHistory({ root, display, ignore, gitOpts, state, now, atHead, trackedFiles, maxCommits: options.maxCommits });
     } else if (!holdsHome(target)) {
       for (const rel of walkProject(target)) {
         const spec = repoFileFor(rel);
@@ -160,7 +163,7 @@ export async function scan(options = {}) {
 }
 
 /** Lines added to agent files anywhere in git history, as `git-history` locations. */
-function scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCommits }) {
+function scanHistory({ root, display, ignore, gitOpts, state, now, atHead, trackedFiles, maxCommits }) {
   if (isShallow(root, gitOpts)) {
     state.errors.push('shallow clone: git history is incomplete, so older leaks can be missed (in CI: actions/checkout with fetch-depth: 0)');
   }
@@ -205,7 +208,14 @@ function scanHistory({ root, display, ignore, gitOpts, state, now, atHead, maxCo
     },
     { gitOpts, maxCommits },
   );
-  if (pushed) state.collector.setPushed((key, display) => pushedAtHead.has(key + '\0' + display));
+  if (pushed) {
+    // HEAD on a remote: an unchanged tracked file is pushed as it is (covers merge commits,
+    // which the history walk leaves out)
+    const changed = headPushedExcept(root, trackedFiles, gitOpts);
+    const changedShown = new Set([...(changed || [])].map((rel) => display(path.join(root, ...rel.split('/')))));
+    const cleanShown = (d) => changed !== null && !changedShown.has(d);
+    state.collector.setPushed((key, d) => pushedAtHead.has(key + '\0' + d) || cleanShown(d));
+  }
   if (res.error) state.errors.push(res.error);
   if (res.truncated) state.errors.push(`git history: stopped after ${res.commits} commits that touch agent files`);
   return res;
@@ -252,7 +262,7 @@ function loadIgnores({ options, home, base, display }) {
 }
 
 /** 'file', 'symlink', 'special-file' (FIFO, socket, device, directory) or 'missing'. */
-function repoFileKind(abs) {
+function repoFileKind(abs, realRoot) {
   let st;
   try {
     st = fs.lstatSync(abs);
@@ -260,7 +270,11 @@ function repoFileKind(abs) {
     return 'missing';
   }
   if (st.isSymbolicLink()) return 'symlink';
-  return st.isFile() ? 'file' : 'special-file';
+  if (!st.isFile()) return 'special-file';
+  // a parent directory swapped for a link must not lead out of the repo either
+  const real = safeReal(abs);
+  if (realRoot && (!real || !real.startsWith(realRoot + path.sep))) return 'symlink';
+  return 'file';
 }
 
 function safeReal(p) {
