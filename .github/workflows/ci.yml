@@ -1,0 +1,100 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [18, 20, 22, 24]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+
+  action:
+    name: action self-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # 1. The action on this repository: clean, history included. SARIF only on pushes to main.
+      - name: looselips on this repository
+        id: self
+        uses: ./
+        with:
+          path: .
+          fail-on: high
+          history: true
+          sarif: ${{ github.event_name == 'push' }}
+      - name: this repository is clean
+        env:
+          FINDINGS: ${{ steps.self.outputs.findings }}
+        run: test "$FINDINGS" = "0"
+
+      # 2. The action on a generated fixture: a fake allow-rule password committed, then deleted.
+      #    It must be found in history (critical, pushed), fail the step, and give valid SARIF.
+      - name: build history fixture
+        run: node .github/scripts/make-history-fixture.js "$RUNNER_TEMP/fixture"
+      - name: looselips on the fixture
+        id: fixture
+        continue-on-error: true
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/fixture
+          fail-on: critical
+          history: true
+          sarif-file: ${{ runner.temp }}/fixture.sarif
+      - name: fixture findings are reported from history and fail the step
+        env:
+          OUTCOME: ${{ steps.fixture.outcome }}
+          CODE: ${{ steps.fixture.outputs.exit-code }}
+          CRITICAL: ${{ steps.fixture.outputs.critical }}
+          PUSHED: ${{ steps.fixture.outputs.pushed }}
+        run: |
+          echo "outcome=$OUTCOME exit-code=$CODE critical=$CRITICAL pushed=$PUSHED"
+          test "$OUTCOME" = "failure"
+          test "$CODE" = "1"
+          test "$CRITICAL" -ge 2
+          test "$PUSHED" -ge 2
+      - name: SARIF validates against the 2.1.0 schema
+        run: |
+          npm i --no-save --no-package-lock ajv@8 ajv-formats@3
+          curl -fsSL -o "$RUNNER_TEMP/sarif-schema.json" https://json.schemastore.org/sarif-2.1.0.json
+          node .github/scripts/validate-sarif.cjs "$RUNNER_TEMP/sarif-schema.json" "$RUNNER_TEMP/fixture.sarif" 2
+
+      # 3. A shallow clone with history on must fail loudly, not pass silently.
+      - name: shallow clone
+        run: git clone -q --depth 1 "file://$GITHUB_WORKSPACE" "$RUNNER_TEMP/shallow"
+      - name: looselips on the shallow clone
+        id: shallow
+        continue-on-error: true
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/shallow
+      - name: shallow clone is an error
+        env:
+          CODE: ${{ steps.shallow.outputs.exit-code }}
+        run: test "$CODE" = "2"

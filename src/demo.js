@@ -157,9 +157,19 @@ export function buildDemo({ platform = process.platform } = {}) {
   try {
     const g = (args, extra = {}) => git(repo, args, { env: { ...gitEnv, ...extra } });
     const who = { GIT_AUTHOR_NAME: 'dev', GIT_AUTHOR_EMAIL: 'dev@acme.dev', GIT_COMMITTER_NAME: 'dev', GIT_COMMITTER_EMAIL: 'dev@acme.dev' };
+    const at = (d) => ({ ...who, GIT_AUTHOR_DATE: d, GIT_COMMITTER_DATE: d });
     g(['init', '-q']);
-    g(['add', 'README.md', '.gitignore', 'package-lock.json', '.claude/settings.local.json']);
-    g(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'chore: add claude settings'], { ...who, GIT_AUTHOR_DATE: '2026-11-27T10:00:00Z', GIT_COMMITTER_DATE: '2026-11-27T10:00:00Z' });
+    // history: an MCP config with a literal key was committed, then deleted. Still in history.
+    const vsMcp = path.join(repo, '.vscode', 'mcp.json');
+    w(vsMcp, json({ servers: { openai: { command: 'npx', args: ['-y', 'openai-mcp'], env: { OPENAI_API_KEY: openai } } } }));
+    g(['add', 'README.md', '.gitignore', '.vscode/mcp.json']);
+    g(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'chore: add mcp config'], at('2026-11-20T10:00:00Z'));
+    g(['rm', '-q', '.vscode/mcp.json']);
+    g(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'chore: remove key from mcp config'], at('2026-11-21T10:00:00Z'));
+    g(['add', 'package-lock.json', '.claude/settings.local.json']);
+    g(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'chore: add claude settings'], at('2026-11-27T10:00:00Z'));
+    // pretend it was pushed: a remote-tracking ref, no network
+    g(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
   } catch {
     hasGit = false;
   }

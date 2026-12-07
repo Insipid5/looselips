@@ -1,0 +1,102 @@
+name: 'looselips agent secret scanner'
+description: 'Find secrets AI coding agents leaked into allow-rules, MCP configs and their git history. Masked output, 100% local.'
+author: 'Insipid5'
+branding:
+  icon: 'shield'
+  color: 'red'
+
+inputs:
+  path:
+    description: 'Project to scan, relative to the workspace. Its git repository root is used.'
+    required: false
+    default: '.'
+  fail-on:
+    description: 'Fail the step when a finding is at or above this severity: critical, high, medium, low, info, or never.'
+    required: false
+    default: 'high'
+  history:
+    description: 'Scan the git history of agent files (needs actions/checkout with fetch-depth: 0; a shallow clone fails the step).'
+    required: false
+    default: 'true'
+  sarif:
+    description: 'Upload SARIF to GitHub code scanning (needs permissions security-events: write; not available on fork PRs or private repos without code scanning).'
+    required: false
+    default: 'false'
+  sarif-file:
+    description: 'Where to write the SARIF file. Default: looselips.sarif in the runner temp dir when sarif is true, none otherwise.'
+    required: false
+    default: ''
+
+outputs:
+  findings:
+    description: 'Number of unique secrets found.'
+    value: ${{ steps.scan.outputs.findings }}
+  critical:
+    description: 'Number of critical findings (committed or in git history).'
+    value: ${{ steps.scan.outputs.critical }}
+  pushed:
+    description: 'Number of findings in commits already on a remote branch.'
+    value: ${{ steps.scan.outputs.pushed }}
+  exit-code:
+    description: '0 clean, 1 findings at or above fail-on, 2 error.'
+    value: ${{ steps.scan.outputs.exit-code }}
+  sarif-file:
+    description: 'Path of the SARIF file, when one was written.'
+    value: ${{ steps.scan.outputs.sarif-file }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Scan with looselips
+      id: scan
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_HISTORY: ${{ inputs.history }}
+        INPUT_SARIF: ${{ inputs.sarif }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        LOOSELIPS_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        if ! command -v node >/dev/null 2>&1; then
+          echo "::error title=looselips::Node.js 18 or newer is required on the runner (add actions/setup-node before this step)."
+          echo "exit-code=2" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        major="$(node -p 'process.versions.node.split(".")[0]')"
+        if [ "$major" -lt 18 ]; then
+          echo "::error title=looselips::Node.js 18 or newer is required on the runner (found $(node --version))."
+          echo "exit-code=2" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        if [ "$INPUT_SARIF" = "true" ] && [ -z "$INPUT_SARIF_FILE" ]; then
+          export INPUT_SARIF_FILE="$RUNNER_TEMP/looselips.sarif"
+        fi
+        # Runs the action's own checked-out code: no npx, no install, no network.
+        set +e
+        node "$LOOSELIPS_ACTION_PATH/action/run.js"
+        code=$?
+        set -e
+        if ! grep -q '^exit-code=' "$GITHUB_OUTPUT" 2>/dev/null; then
+          echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        fi
+        exit 0
+
+    - name: Upload SARIF to code scanning
+      if: ${{ always() && inputs.sarif == 'true' && steps.scan.outputs.sarif-file != '' }}
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif-file }}
+        category: looselips
+
+    - name: Result
+      if: ${{ always() }}
+      shell: bash
+      env:
+        CODE: ${{ steps.scan.outputs.exit-code }}
+      run: |
+        case "$CODE" in
+          0) echo "looselips: no finding at or above the fail-on level." ;;
+          1) echo "looselips: findings at or above the fail-on level (see the annotations and the job summary)."; exit 1 ;;
+          *) echo "looselips: error (see above)."; exit 2 ;;
+        esac

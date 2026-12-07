@@ -17,7 +17,7 @@ export function renderMarkdown(result) {
   if (!findings.length) {
     L.push('No leaked secrets found.');
   } else {
-    L.push(`**${plural(summary.occurrences, 'secret')} across ${plural(summary.agents, 'agent')} · ${summary.unique} unique · ${summary.committed} already in git**`);
+    L.push(`**${plural(summary.occurrences, 'secret')} across ${plural(summary.agents, 'agent')} · ${summary.unique} unique · ${summary.committed} already in git${summary.pushed ? ` · ${summary.pushed} already pushed` : ''}**`);
     L.push('');
     L.push('| Severity | Secret | Masked | Agent | Where | Places |');
     L.push('|---|---|---|---|---|---|');
