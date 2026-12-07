@@ -163,11 +163,26 @@ export function planRedaction(file, meta, fps, { now, force = false, wallNow = D
     if (!spans.has(i)) spans.set(i, []);
     spans.get(i).push(s);
   };
+  let flat = null;
+  let lineAt = null;
   for (const { m, line, start } of recorded) {
     const fp = fingerprint(m.secret);
     if (!fps.has(fp)) continue;
     let i = line - 1;
     let len = m.rawEnd - m.rawStart;
+    if (m.rule === 'private-key') {
+      // The match holds the header and the first body characters only: redact through the END
+      // line (or, without one, the end of the base64 run), so no part of the key stays on disk.
+      if (!flat) {
+        flat = lines.map((l) => l.s).join('\n');
+        lineAt = [];
+        for (let k = 0, at = 0; k < lines.length; k++) {
+          lineAt.push(at);
+          at += lines[k].s.length + 1;
+        }
+      }
+      if (i < lineAt.length) len = pemSpanEnd(flat, lineAt[i] + start, lineAt[i] + start + len) - (lineAt[i] + start);
+    }
     let s = start;
     let first = true;
     while (len > 0 && i < lines.length) {
@@ -215,6 +230,37 @@ export function planRedaction(file, meta, fps, { now, force = false, wallNow = D
   }
   if (countNl(next) !== countNl(r.text)) return { ...base, skip: 'line count would change; left untouched' };
   return { ...base, count, lines: diff.length, diff, original: r.buf, next: Buffer.from(next, 'utf8'), stat: r.st };
+}
+
+const PEM_END_RE = /-----END (?:[A-Z0-9]+ ){0,2}PRIVATE KEY(?: BLOCK)?-----/g;
+const PEM_MAX = 64 * 1024;
+
+/**
+ * Where a private key that starts at `from` really ends, in text whose lines are joined with
+ * "\n" (raw, so JSON escapes such as \n and \\n are still backslashes). `end` is where the
+ * detector's match ends. To the matching END line when only key material lies in between,
+ * else over the rest of the base64 run (escaped newlines included).
+ */
+export function pemSpanEnd(text, from, end) {
+  if (/-----END /.test(text.slice(from, end))) return end; // the match already ends with END
+  PEM_END_RE.lastIndex = end;
+  const m = PEM_END_RE.exec(text);
+  if (m && m.index - end <= PEM_MAX) {
+    const between = text.slice(end, m.index);
+    // base64, whitespace, escapes, and PEM header lines (Proc-Type: 4,ENCRYPTED); never another marker
+    if (!between.includes('-----') && /^[A-Za-z0-9+/=\s\\:,.\-]*$/.test(between)) return m.index + m[0].length;
+  }
+  let j = end;
+  while (j < text.length && j - end < PEM_MAX) {
+    if (/[A-Za-z0-9+/=\r\n\t ]/.test(text[j])) j++;
+    else if (text[j] === '\\') {
+      const e = /^\\+[nrt]/.exec(text.slice(j, j + 16));
+      if (!e) break;
+      j += e[0].length;
+    } else break;
+  }
+  while (j > end && /[\s]/.test(text[j - 1])) j--; // keep trailing whitespace / the newline
+  return j;
 }
 
 function mergeSpans(list) {

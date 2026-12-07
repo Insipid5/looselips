@@ -65,6 +65,13 @@ export function makeFaker(seed = 7) {
     supabasePat: () => j('sb', 'p_', pick(HEX, 40)),
     bearer: (n = 40) => pick(URLSAFE, n),
     jwt: (payload) => j(b64url({ alg: 'HS256', typ: 'JWT' }), '.', b64url(payload), '.', pick(URLSAFE, 43)),
+    /** A full-size PEM block: `bodyChars` of base64 in 64-character lines (default: RSA-2048 size). */
+    pem: (bodyChars = 1624, type = 'RSA') => {
+      const body = pick(B64, bodyChars);
+      const lines = [];
+      for (let i = 0; i < body.length; i += 64) lines.push(body.slice(i, i + 64));
+      return { body, text: j('-----BEGIN ', type, ' PRIVATE', ' KEY-----\n', lines.join('\n'), '\n-----END ', type, ' PRIVATE KEY-----') };
+    },
     privateKey: () => j('-----BEGIN ', 'OPENSSH PRIVATE', ' KEY-----\n', pick(B64, 70), '\n', pick(B64, 70), '\n-----END OPENSSH PRIVATE KEY-----'),
   };
   return f;

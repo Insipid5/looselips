@@ -489,3 +489,55 @@ test('an in-use allow-rule file is listed once under "Not changed", with the rig
   assert.equal(plan.reportOnly.length, 0);
   fs.rmSync(h.dir, { recursive: true, force: true });
 });
+
+test('fix redacts a whole private key (every body line, through END) in .jsonl, .json and plain files; rescan is clean', async () => {
+  const dir = tmpdir('looselips-pem-');
+  const home = path.join(dir, 'home');
+  const f = makeFaker(4242);
+  const keys = [f.pem(), f.pem(1624, 'OPENSSH'), f.pem(3220), f.pem(1624, 'EC')];
+  const jsonl = path.join(home, '.claude', 'projects', '-p', 's.jsonl');
+  write(jsonl, [JSON.stringify({ type: 'user', message: 'hi' }), JSON.stringify({ type: 'tool_result', content: `cat k\n${keys[0].text}\n` }), JSON.stringify({ x: JSON.stringify({ nested: keys[2].text }) }), ''].join('\n'));
+  const json = path.join(home, '.gemini', 'tmp', 'h', 'chats', 'session.json');
+  write(json, JSON.stringify({ messages: [{ content: `key:\n${keys[1].text}\nthanks` }] }, null, 2) + '\n');
+  const plain = path.join(home, '.claude', 'paste-cache', 'paste.txt');
+  write(plain, `here it is\n${keys[3].text}\nend of paste\n`);
+  age(home);
+  const scanOptions = { path: dir, home, env: {}, includeRepo: false };
+  const r = await scan(scanOptions);
+  assert.equal(r.findings.filter((x) => x.rule === 'private-key').length, 4, 'all four keys found');
+  const plan = await planFix({ scanOptions });
+  const outcome = applyFix(plan, { home, version: 'test' });
+  assert.equal(outcome.failed.length, 0);
+  const after = [jsonl, json, plain].map((p) => fs.readFileSync(p, 'utf8')).join('\n');
+  for (const k of keys) {
+    for (let i = 0; i + 16 <= k.body.length; i += 4) assert.ok(!after.includes(k.body.slice(i, i + 16)), `no 16-char piece of a key body survives (offset ${i})`);
+  }
+  assert.ok(!/-----END [A-Z ]*PRIVATE KEY-----/.test(after), 'END lines are redacted too');
+  for (const l of fs.readFileSync(jsonl, 'utf8').split('\n')) if (l) JSON.parse(l);
+  JSON.parse(fs.readFileSync(json, 'utf8'));
+  assert.match(fs.readFileSync(plain, 'utf8'), /^here it is\n\[REDACTED:looselips:[0-9a-f]{8}\]\n(\[REDACTED:looselips\]\n)+end of paste\n$/);
+  const again = await scan(scanOptions);
+  assert.equal(again.findings.length, 0);
+});
+
+test('a key body left without its BEGIN line (cut, or half-redacted) is still reported, and fix removes it', async () => {
+  const dir = tmpdir('looselips-pem-');
+  const home = path.join(dir, 'home');
+  const f = makeFaker(4343);
+  const a = f.pem();
+  const b = f.pem();
+  const cut = (k) => k.text.split('\n').slice(4).join('\n'); // header and first 3 body lines gone
+  const jsonl = path.join(home, '.claude', 'projects', '-p', 's.jsonl');
+  write(jsonl, JSON.stringify({ content: `[REDACTED:looselips:0badf00d]\n${cut(a)}` }) + '\n');
+  const plain = path.join(home, '.claude', 'paste-cache', 'paste.txt');
+  write(plain, `x\n${cut(b)}\ny\n`);
+  age(home);
+  const scanOptions = { path: dir, home, env: {}, includeRepo: false };
+  const r = await scan(scanOptions);
+  assert.equal(r.findings.filter((x) => x.rule === 'private-key').length, 2);
+  const outcome = applyFix(await planFix({ scanOptions }), { home, version: 'test' });
+  assert.equal(outcome.failed.length, 0);
+  const after = fs.readFileSync(jsonl, 'utf8') + fs.readFileSync(plain, 'utf8');
+  for (const k of [a, b]) for (let i = 256; i + 16 <= k.body.length; i += 4) assert.ok(!after.includes(k.body.slice(i, i + 16)));
+  assert.equal((await scan(scanOptions)).findings.length, 0);
+});

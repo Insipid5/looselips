@@ -384,9 +384,12 @@ export const isJsonFile = (file) => /\.jsonl?$/i.test(file) || /(^|[\\/])\.claud
  */
 export function lineEmitter(sink, meta, { json, now }) {
   let pem = null;
+  let keyOpen = false; // a BEGIN line was matched; its END line closes it
+  let run = []; // consecutive base64-only lines just before this one: {seg, lineNo}
   let prevFlag = '';
   return {
     emit(seg, lineNo, lineOffset, keepUntil) {
+      this.pemTail(seg, lineNo, keepUntil);
       const lead = prevFlag && keepUntil === undefined ? prevFlag + ' ' : '';
       prevFlag = '';
       const { text, matches } = detectText(lead + seg, { json, now });
@@ -405,10 +408,45 @@ export function lineEmitter(sink, meta, { json, now }) {
           const r = detectText(pem.head, { json: false, now });
           for (const m of r.matches.filter((x) => x.rule === 'private-key')) {
             sink(m, { ...meta, line: pem.line, column: m.rawStart + 1 }, { text: r.text, matches: r.matches });
+            keyOpen = true;
           }
           pem = null;
         }
       }
+    },
+    /**
+     * A PEM body over several physical lines whose BEGIN line is missing (cut, encrypted-PEM
+     * headers): when an END line arrives, the base64 lines right before it are joined with it.
+     */
+    pemTail(seg, lineNo, keepUntil) {
+      if (keepUntil !== undefined) {
+        run = [];
+        return;
+      }
+      if (seg.includes('-----END') && seg.includes('PRIVATE KEY')) {
+        if (!keyOpen && run.length) {
+          const joined = run.map((x) => x.seg).join('\n') + '\n' + seg;
+          const r = detectText(joined, { json: false, now });
+          const starts = [];
+          for (let i = 0, at = 0; i < run.length; i++) {
+            starts.push(at);
+            at += run[i].seg.length + 1;
+          }
+          for (const m of r.matches) {
+            if (m.rule !== 'private-key' || m.rawStart >= starts[starts.length - 1] + run[run.length - 1].seg.length + 1) continue;
+            let i = starts.length - 1;
+            while (i > 0 && starts[i] > m.rawStart) i--;
+            sink(m, { ...meta, line: run[i].lineNo, column: m.rawStart - starts[i] + 1 }, { text: r.text, matches: r.matches });
+          }
+        }
+        keyOpen = false;
+        run = [];
+        return;
+      }
+      if (/^[ \t]*[A-Za-z0-9+/=]{16,}[ \t]*$/.test(seg) && seg.length < 4096) {
+        run.push({ seg, lineNo });
+        if (run.length > 400) run.shift();
+      } else run = [];
     },
     /** A whole line of any length, cut into overlapping segments. */
     line(text, lineNo) {

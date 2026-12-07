@@ -104,6 +104,9 @@ Match = { rule, title, provider, kind: 'provider'|'context', secret, prefix, str
 - For `private-key`, `secret` is normalized (header + first 64 body chars) for identity; the raw
   span covers the key text in that line. A PEM split over several physical lines is matched by
   scan.js joining the header with the next two lines; WP4 should redact from the header line.
+  `fix` extends a private-key span to its END line (or the end of the base64 run) with
+  `pemSpanEnd` (src/fix.js), so the whole body goes. A body whose BEGIN line is missing (cut,
+  encrypted-PEM headers, half-redacted) is matched from its END line backwards (`pemTails`).
 - NEVER log, print, serialize or put a Match in an error message. Use `mask(secret, prefix)`.
 
 ## Collector (src/findings.js) — how to add locations (WP3 history)

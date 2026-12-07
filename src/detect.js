@@ -6,7 +6,7 @@
 // fixer can redact the raw bytes and keep JSON valid. Matches hold the raw secret: they are
 // for in-process use only and must never be printed or serialised (see findings.js).
 
-import { PROVIDER_RULES, CONTEXT_RULES, nameStrength, titleForName, providerForName, passesGate, isPlaceholder, isReference, SCHEME_PROVIDER } from './rules.js';
+import { PROVIDER_RULES, CONTEXT_RULES, nameStrength, titleForName, providerForName, passesGate, isPlaceholder, isReference, SCHEME_PROVIDER, bodyOk } from './rules.js';
 import { decodeEscapes } from './text.js';
 
 const KEYWORD_RE = /pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credentials?|auth|key/gi;
@@ -48,6 +48,7 @@ export function detectText(raw, opts = {}) {
       found.push({ rule: rule.id, title: t ? t[0] : rule.title, provider: t ? t[1] : rule.provider, kind: 'provider', secret, prefix, start, end: start + secret.length });
     }
   }
+  pemTails(text, found);
   urlCredentials(text, found);
   authorizationHeaders(text, found);
   mysqlStyle(text, found);
@@ -67,6 +68,32 @@ export function detectText(raw, opts = {}) {
     k.rawEnd = toRaw(k.end);
   }
   return { text, toRaw, matches: kept };
+}
+
+const PEM_END = /-----END ((?:[A-Z0-9]+ ){0,2})PRIVATE KEY(?: BLOCK)?-----/g;
+const PEM_BODY = /[A-Za-z0-9+/=\r\n]/;
+
+/**
+ * A private-key body that ends in its END line but has no BEGIN line in front of it (encrypted
+ * PEM with Proc-Type headers, or a key whose header was cut or redacted). A full key is left to
+ * the provider rule. Found by walking back from each END marker: linear, no regex backtracking.
+ * Identity: the END line plus the last 64 body characters.
+ */
+function pemTails(text, found) {
+  if (!text.includes('-----END')) return;
+  PEM_END.lastIndex = 0;
+  let m;
+  while ((m = PEM_END.exec(text))) {
+    let b = m.index;
+    while (b > 0 && m.index - b < 65536 && PEM_BODY.test(text[b - 1])) b--;
+    while (b < m.index && /\s/.test(text[b])) b++;
+    const body = text.slice(b, m.index).replace(/\s/g, '');
+    if (body.length < 40) continue;
+    if (/PRIVATE KEY(?: BLOCK)?-----$/.test(text.slice(Math.max(0, b - 40), b))) continue; // has its header
+    if (!bodyOk(body)) continue;
+    const prefix = m[0];
+    found.push({ rule: 'private-key', title: 'Private key', provider: 'ssh-pgp', kind: 'provider', secret: prefix + '\n' + body.slice(-64), prefix, start: b, end: m.index + m[0].length });
+  }
 }
 
 /** A token-shaped run inside a longer base64 blob (images, integrity hashes) is not a token. */

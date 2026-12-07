@@ -71,7 +71,7 @@ export function passesGate(v, strength) {
 }
 
 /** Body (after the public prefix) of a provider token must not be a placeholder. */
-function bodyOk(body) {
+export function bodyOk(body) {
   if (isPlaceholder(body)) return false;
   if (/EXAMPLE/i.test(body)) return false;
   return entropy(body) >= 2.5;
