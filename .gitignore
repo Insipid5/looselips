@@ -2,3 +2,4 @@ node_modules/
 .forge/tmp/
 *.log
 *.tgz
+/.claude/worktrees/

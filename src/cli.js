@@ -11,6 +11,7 @@ import { renderSarif } from './report/sarif.js';
 import { SEVERITIES, severityRank } from './sources.js';
 import { fmtBytes, sanitize } from './text.js';
 import { runGuard, GUARD_HELP } from './guard.js';
+import { runFix, runRestore, runBackups } from './fixcli.js';
 
 export const HELP = `looselips ${VERSION}
 Your AI agents talk. looselips finds what they leaked.
@@ -20,6 +21,14 @@ Usage
   npx looselips [scan] [path]   scan your agent folders and the project at path (default .)
   looselips guard install|uninstall|status [path]
                                 pre-commit hook that blocks commits adding secrets (see guard --help)
+
+Clean up (rotate first: removing a secret from a file does not un-leak it)
+  npx looselips fix --demo      see fix on the generated demo (touches only a temp folder)
+  npx looselips fix --dry-run   show what fix would change, masked; writes nothing
+  npx looselips fix [path]      back up, then redact transcripts, delete secret allow-rules,
+                                add agent files to .gitignore; prints a rotation checklist
+  npx looselips restore <id>    put a backup back (byte-exact)
+  npx looselips backups [purge] list or delete the backups (they hold the original secrets)
 
 Options
   --json                print the full result as JSON (masked) to stdout
@@ -31,6 +40,9 @@ Options
   --no-history          skip the git history of agent files (default: scanned)
   --home <dir>          use this as the home directory
   --max-file-mb <n>     skip (and list) files larger than n MB (default 50)
+  --dry-run             fix/restore: preview only, write nothing
+  -y, --yes             fix/restore/backups purge: do not ask (needed without a terminal)
+  --force               fix: also files modified in the last 10 min; restore: files changed since fix
   --no-color            plain output (also NO_COLOR=1)
   -q, --quiet           no progress line
   -v, --version         print the version
@@ -69,6 +81,9 @@ export function parseArgs(argv) {
     } else if (a === '--no-color') o.color = false;
     else if (a === '--color') o.color = true;
     else if (a === '-q' || a === '--quiet') o.quiet = true;
+    else if (a === '--dry-run') o.dryRun = true;
+    else if (a === '-y' || a === '--yes') o.yes = true;
+    else if (a === '--force') o.force = true;
     else if (a.startsWith('-') && a !== '-') throw new Error(`unknown option ${a} (see --help)`);
     else rest.push(a);
   }
@@ -80,7 +95,18 @@ export function parseArgs(argv) {
     return Object.assign(o, { command: 'guard', guard: rest[1], path: rest[2] || null });
   }
   if (rest[0] === 'scan') rest.shift();
-  if (rest.length > 1) throw new Error('scan takes at most one path');
+  else if (rest[0] === 'fix') o.command = rest.shift();
+  else if (rest[0] === 'restore') {
+    o.command = rest.shift();
+    o.backupId = rest.shift();
+    if (!o.backupId) throw new Error('restore needs a backup id (see `looselips backups`)');
+    if (rest.length) throw new Error('restore takes one backup id');
+  } else if (rest[0] === 'backups') {
+    o.command = rest.shift();
+    o.backupsAction = rest.shift() || 'list';
+    if (!['list', 'purge'].includes(o.backupsAction) || rest.length) throw new Error('usage: looselips backups [list|purge]');
+  }
+  if (rest.length > 1) throw new Error(`${o.command} takes at most one path`);
   if (rest.length) o.path = rest[0];
   if (o.json + o.md + o.sarif > 1) throw new Error('choose one of --json, --md and --sarif');
   if (!o.includeHome && !o.includeRepo) throw new Error('--no-home and --no-repo together leave nothing to scan');
@@ -126,6 +152,9 @@ export async function runScan(o, io = { stdout: process.stdout, stderr: process.
 export const COMMANDS = {
   scan: runScan,
   guard: runGuard,
+  fix: runFix,
+  restore: runRestore,
+  backups: runBackups,
 };
 
 export async function main(argv, io = { stdout: process.stdout, stderr: process.stderr, env: process.env }) {

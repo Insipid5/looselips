@@ -13,3 +13,6 @@ export { renderJson } from './report/json.js';
 export { renderMarkdown } from './report/markdown.js';
 export { renderSarif } from './report/sarif.js';
 export { walkHistory, isShallow, pushedCommits, HISTORY_PATHSPECS } from './history.js';
+export { planFix, applyFix, renderFix, planRedaction, planAllowRules, marker, LIVE_MS } from './fix.js';
+export { createBackup, listBackups, purgeBackups, planRestore, applyRestore, backupsRoot } from './backup.js';
+export { rotationFor, ROTATE } from './rotate.js';

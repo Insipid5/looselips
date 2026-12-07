@@ -20,7 +20,7 @@ export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', imp
 const SEG = 256 * 1024; // long lines are scanned in segments of this many characters
 const OVERLAP = 8 * 1024; // ... overlapping by this much, so a secret on a boundary is still seen
 const CHUNK = 1024 * 1024;
-const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', 'vendor', 'dist', 'build', '.next', '.venv', 'venv', '__pycache__', 'target', '.cache']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', 'vendor', 'dist', 'build', '.next', '.venv', 'venv', '__pycache__', 'target', '.cache', '.looselips']); // .looselips: fix backups (they hold the originals)
 
 /**
  * @typedef {object} ScanOptions
@@ -37,6 +37,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', 'vendor', 'dis
  * @property {boolean} [history]       scan the git history of agent files (default true; needs includeRepo)
  * @property {number}  [maxCommits]    history bound: commits that touch agent files (default 10000)
  * @property {(p: {files: number, bytes: number}) => void} [onProgress]
+ * @property {(file: string, meta: {agent, context, exposure, sourceId, display}) => void} [onFile]  called for every file scanned (used by fix)
  */
 
 /** @param {ScanOptions} options */
@@ -67,6 +68,7 @@ export async function scan(options = {}) {
     const shown = display(file);
     if (ignore.skipPath(shown)) return;
     scanFile(file, { ...meta, display: shown }, state, { maxFileBytes, now });
+    if (options.onFile) options.onFile(file, { ...meta, display: shown });
     const key = meta.sourceId;
     state.sources.set(key, (state.sources.get(key) || 0) + 1);
   };
