@@ -623,3 +623,16 @@ test('fix deletes only allow-rules; ask and deny rules that hold a secret are ke
   applyFix(await planFix({ scanOptions }), { home, version: 'test' });
   assert.match(fs.readFileSync(only, 'utf8'), /"allow": \[\]/);
 });
+
+test('pemSpanEnd: prose between a key start and a later END line is never taken for key material', async () => {
+  const { pemSpanEnd } = await import('../src/fix.js');
+  const k = makeFaker(4747).pem(400);
+  const lines = k.text.split('\n');
+  const head = lines.slice(0, 3).join('\n');
+  const prose = 'Note: this is not part of it, see the docs. Then we moved on.\nAnother line of words, with commas.';
+  const text = `${head}\n${prose}\n${lines[lines.length - 1]}`;
+  assert.ok(pemSpanEnd(text, 0, head.length) <= head.length + 1, 'stops at the end of the base64 run');
+  // header lines and a blank line (encrypted PEM) are still key material
+  const enc = `${head}\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0A1B\n\n${lines.slice(3).join('\n')}`;
+  assert.equal(pemSpanEnd(enc, 0, head.length), enc.length);
+});

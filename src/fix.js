@@ -261,7 +261,7 @@ const PEM_MAX = 64 * 1024;
  * Where a private key that starts at `from` really ends, in text whose lines are joined with
  * "\n" (raw, so JSON escapes such as \n and \\n are still backslashes). `end` is where the
  * detector's match ends. To the matching END line when only key material lies in between,
- * else over the rest of the base64 run (escaped newlines included).
+ * else over the rest of the base64 run, line by line (real or escaped newlines).
  */
 export function pemSpanEnd(text, from, end) {
   if (/-----END /.test(text.slice(from, end))) return end; // the match already ends with END
@@ -274,17 +274,33 @@ export function pemSpanEnd(text, from, end) {
     // and suffix (`",`) are removed. Never another marker, never prose.
     if (!between.includes('-----') && between.split(/\r?\n|(?:\\+r)?\\+n|\\*"[ \t]*,[ \t]*(?=\\*")/).every(keyLine)) return m.index + m[0].length;
   }
-  let j = end;
-  while (j < text.length && j - end < PEM_MAX) {
-    if (/[A-Za-z0-9+/=\r\n\t ]/.test(text[j])) j++;
-    else if (text[j] === '\\') {
-      const e = /^\\+[nrt]/.exec(text.slice(j, j + 16));
-      if (!e) break;
-      j += e[0].length;
-    } else break;
+  // No END line: the rest of the match's line, then each following line that is base64 only
+  // (after a copy prefix), never a line of words.
+  const SEP = /\r?\n|(?:\\+r)?\\+n/g;
+  let pos = end;
+  let last = end;
+  let first = true;
+  while (pos < text.length && pos - end < PEM_MAX) {
+    SEP.lastIndex = pos;
+    const sm = SEP.exec(text);
+    const segEnd = sm ? sm.index : text.length;
+    const seg = text.slice(pos, segEnd);
+    if (first) {
+      const b = /^[A-Za-z0-9+/=]*/.exec(seg)[0].length;
+      last = pos + b;
+      const rest = seg.slice(b);
+      if (rest.slice(0, LINE_SUFFIX.exec(rest).index).trim()) break; // more than a suffix follows
+      first = false;
+    } else {
+      const pre = LINE_PREFIX.exec(seg)[0].length;
+      const core = seg.slice(pre, pre + LINE_SUFFIX.exec(seg.slice(pre)).index);
+      if (!/^[A-Za-z0-9+/=]{4,}$/.test(core)) break;
+      last = pos + pre + core.length;
+    }
+    if (!sm) break;
+    pos = sm.index + sm[0].length;
   }
-  while (j > end && /[\s]/.test(text[j - 1])) j--; // keep trailing whitespace / the newline
-  return j;
+  return last;
 }
 
 /**
