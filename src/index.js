@@ -11,3 +11,6 @@ export { buildDemo, DEMO_NOW } from './demo.js';
 export { renderPretty, useColor, shortPath } from './report/pretty.js';
 export { renderJson } from './report/json.js';
 export { renderMarkdown } from './report/markdown.js';
+export { planFix, applyFix, renderFix, planRedaction, planAllowRules, marker, LIVE_MS } from './fix.js';
+export { createBackup, listBackups, purgeBackups, planRestore, applyRestore, backupsRoot } from './backup.js';
+export { rotationFor, ROTATE } from './rotate.js';
