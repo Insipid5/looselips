@@ -272,7 +272,7 @@ test('allow-rule removal edits text in place: other bytes, other rules and forma
   fs.rmSync(h.dir, { recursive: true, force: true });
 });
 
-test('fix never writes through a symlink (the link target stays as it was)', { skip: !POSIX }, async () => {
+test('fix never writes through a symlink (the link target stays as it was)', { skip: !POSIX && 'symlinks need admin rights or developer mode on Windows' }, async () => {
   const h = fakeHome();
   const f = makeFaker(16);
   const target = path.join(h.dir, 'dotfiles', 'history.jsonl');

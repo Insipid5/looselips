@@ -1,0 +1,2 @@
+# Snapshots, fixtures and scripts compare bytes: keep LF on every OS (Windows checkouts default to CRLF).
+* text=auto eol=lf

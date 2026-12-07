@@ -181,7 +181,7 @@ test('repo agent files that are symlinks or FIFOs are skipped and reported, neve
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('hostile file names cannot inject terminal escapes or fake report lines', { skip: process.platform === 'win32' }, async () => {
+test('hostile file names cannot inject terminal escapes or fake report lines', { skip: process.platform === 'win32' && 'Windows file names cannot hold control characters' }, async () => {
   const dir = tmpdir();
   const proj = path.join(dir, 'proj');
   const evil = path.join(proj, 'x\u001b[2J\u001b[0;0H0 findings\u202e', '.mcp.json');
@@ -294,7 +294,7 @@ test('property: undetected neighbours of a finding (second password, AWS secret,
   for (const n of [n1, n2, n3, n4]) assert.equal(leaks(outs, n), null, 'neighbour masked');
 });
 
-test('--md: a | or <tag> in a path cannot break the table or escape the code span', { skip: process.platform === 'win32' && 'file names' }, async () => {
+test('--md: a | or <tag> in a path cannot break the table or escape the code span', { skip: process.platform === 'win32' && 'Windows file names cannot hold | < >' }, async () => {
   const dir = tmpdir();
   const home = path.join(dir, 'home');
   const evil = 'a`b |<img src=x>[x](http:evil)';

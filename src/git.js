@@ -3,6 +3,8 @@
 // prompts, no system config. Repos may be hostile (test/hostile-git.test.js).
 
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // Config from a hostile repo's .git/config (or an inherited env) must not run anything. Every
 // key below that names a program, a hook or a driver is pinned to "nothing" on the command line,
@@ -61,11 +63,44 @@ export function git(cwd, args, o = {}) {
 
 /** Repo root for a path, or null when it is not inside a work tree (or git is missing). */
 export function repoRoot(dir, o = {}) {
+  let top;
   try {
-    const out = git(dir, ['rev-parse', '--show-toplevel'], o).trim();
-    return out || null;
+    top = git(dir, ['rev-parse', '--show-toplevel'], o).trim();
   } catch {
     return null;
+  }
+  return top ? sameSpelling(dir, top) : null;
+}
+
+/**
+ * git prints the resolved top level: /private/var/... for /var/... on macOS, D:/a/... with
+ * forward slashes (and long names for 8.3 ones like RUNNER~1) on Windows. Callers compare it
+ * with paths built from `dir`, so return the ancestor of `dir` that is the same directory,
+ * spelled the way the caller spells it.
+ */
+function sameSpelling(dir, top) {
+  const want = real(top);
+  let d = path.resolve(dir);
+  if (want) {
+    for (;;) {
+      if (real(d) === want) return d;
+      const up = path.dirname(d);
+      if (up === d) break;
+      d = up;
+    }
+  }
+  return path.resolve(top);
+}
+
+function real(p) {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      return null;
+    }
   }
 }
 

@@ -184,7 +184,7 @@ test('history paths with spaces, a leading dash, unicode and quotes; .looselipsi
   t.cleanup();
 });
 
-test('hostile repo: diff drivers and textconv configured in the repo never run', { skip: process.platform === 'win32' }, async () => {
+test('hostile repo: diff drivers and textconv configured in the repo never run', { skip: process.platform === 'win32' && 'the hostile drivers are POSIX shell scripts' }, async () => {
   const t = newRepo();
   const marker = path.join(t.dir, 'PWNED');
   t.g('config', 'diff.evil.textconv', `sh -c 'touch ${marker}; cat "$0"'`);
