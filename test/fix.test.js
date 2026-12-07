@@ -541,3 +541,36 @@ test('a key body left without its BEGIN line (cut, or half-redacted) is still re
   for (const k of [a, b]) for (let i = 256; i + 16 <= k.body.length; i += 4) assert.ok(!after.includes(k.body.slice(i, i + 16)));
   assert.equal((await scan(scanOptions)).findings.length, 0);
 });
+
+test('fix deletes only allow-rules; ask and deny rules that hold a secret are kept and reported', async () => {
+  const dir = tmpdir('looselips-deny-');
+  const home = path.join(dir, 'home');
+  const f = makeFaker(777);
+  const [pw, tok, tok2] = [f.password(16), f.bearer(40), f.bearer(40)];
+  const file = path.join(home, '.claude', 'settings.json');
+  const original =
+    JSON.stringify(
+      {
+        permissions: {
+          allow: ['Bash(npm test)', `Bash(PGPASSWORD=${pw} psql -h db)`],
+          ask: [`Bash(curl -H "Authorization: Bearer ${tok2}" https://x.test)`],
+          deny: [`Bash(curl -H "Authorization: Bearer ${tok}" https://api.test)`],
+        },
+      },
+      null,
+      2,
+    ) + '\n';
+  write(file, original);
+  age(home);
+  const scanOptions = { path: dir, home, env: {}, includeRepo: false };
+  const plan = await planFix({ scanOptions });
+  const dry = renderFix(plan, { dryRun: true, home });
+  assert.match(dry, /delete 1 allow-rule/);
+  assert.match(dry, /in "ask" and "deny" rules: edit by hand \(rotate, then change the rule\); removing it would loosen your rules/);
+  assert.match(dry, /2 secrets, report only/);
+  applyFix(plan, { home, version: 'test' });
+  const after = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(after.permissions.allow, ['Bash(npm test)']);
+  assert.deepEqual(after.permissions.deny, JSON.parse(original).permissions.deny);
+  assert.deepEqual(after.permissions.ask, JSON.parse(original).permissions.ask);
+});

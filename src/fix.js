@@ -33,7 +33,9 @@ import { shortPath } from './report/pretty.js';
 
 export const LIVE_MS = 10 * 60 * 1000;
 export const marker = (fp) => `[REDACTED:looselips:${fp}]`;
-const PERMISSION_LISTS = ['allow', 'ask', 'deny'];
+// Only allow-rules are deleted: deleting an ask or deny rule would loosen the user's rules.
+const DELETABLE_LISTS = ['allow'];
+const KEPT_LISTS = ['ask', 'deny'];
 
 /**
  * Scan, then work out every change. Writes nothing.
@@ -70,7 +72,13 @@ export async function planFix({ scanOptions = {}, force = false, wallNow = Date.
       const c = planAllowRules(file, meta, fps, { now, force, wallNow });
       if (c && (c.skip || c.count)) changes.push(c);
       const removed = new Set(c && !c.skip ? c.removed.flatMap((r) => r.fps) : []);
-      const rest = locs.filter((l) => !removed.has(l.finding.fingerprint));
+      const kept = new Set(c && !c.skip ? c.kept.flatMap((r) => r.fps) : []);
+      const keptLocs = locs.filter((l) => kept.has(l.finding.fingerprint) && !removed.has(l.finding.fingerprint));
+      if (keptLocs.length) {
+        const lists = [...new Set(c.kept.map((r) => `"${r.list}"`))].join(' and ');
+        reportOnly.push({ ...reportEntry(file, meta, keptLocs), advice: `in ${lists} rules: edit by hand (rotate, then change the rule); removing it would loosen your rules` });
+      }
+      const rest = locs.filter((l) => !removed.has(l.finding.fingerprint) && !kept.has(l.finding.fingerprint));
       if (rest.length && !(c && c.skip)) reportOnly.push(reportEntry(file, meta, rest));
     } else if (locs.length) {
       reportOnly.push(reportEntry(file, meta, locs));
@@ -291,9 +299,12 @@ const countNl = (s) => {
   return n;
 };
 
-/** Delete the allow/ask/deny rules that hold a reported secret from one settings file. */
+/**
+ * Delete the allow-rules that hold a reported secret from one settings file. ask and deny rules
+ * that hold one are listed in `kept` (report only): deleting them would loosen the rules.
+ */
 export function planAllowRules(file, meta, fps, { now, force = false, wallNow = Date.now() } = {}) {
-  const base = { kind: 'allow-rules', file, display: meta.display, agent: meta.agent, count: 0, removed: [] };
+  const base = { kind: 'allow-rules', file, display: meta.display, agent: meta.agent, count: 0, removed: [], kept: [] };
   const r = readChecked(file, { force, wallNow });
   if (r.skip) return { ...base, skip: r.skip, live: r.live };
   const bom = r.text.charCodeAt(0) === 0xfeff;
@@ -306,8 +317,18 @@ export function planAllowRules(file, meta, fps, { now, force = false, wallNow = 
   }
   const perms = obj && typeof obj === 'object' ? obj.permissions : null;
   if (!perms || typeof perms !== 'object') return base;
+  const kept = [];
+  for (const key of KEPT_LISTS) {
+    if (!Array.isArray(perms[key])) continue;
+    for (const rule of perms[key]) {
+      if (typeof rule !== 'string') continue;
+      const ms = detectLine(rule, { json: false, now }).filter((m) => fps.has(fingerprint(m.secret)));
+      if (ms.length) kept.push({ list: key, fps: ms.map((m) => fingerprint(m.secret)) });
+    }
+  }
+  base.kept = kept;
   const removed = [];
-  for (const key of PERMISSION_LISTS) {
+  for (const key of DELETABLE_LISTS) {
     if (!Array.isArray(perms[key])) continue;
     perms[key] = perms[key].filter((rule) => {
       if (typeof rule !== 'string') return true;
