@@ -341,8 +341,13 @@ export function scanStaged(dir, o = {}) {
   const common = ['--cached', '--no-color', '--no-ext-diff', '--no-textconv', '--ignore-submodules', '-M', '--diff-filter=ACMR'];
   const names = z(git(root, ['diff', ...common, '--name-only', '-z'], gitOpts));
   const collector = createCollector();
-  const ignore = loadIgnore(path.join(root, '.looselipsignore'));
-  if (!names.length) return { root, files: 0, findings: collector.finish({ ignore }) };
+  const ign = loadIgnore(path.join(root, '.looselipsignore'));
+  const hidden = { files: 0, findings: 0 };
+  const ignore = {
+    skipPath: (d) => ign.skipPath(d) && ++hidden.files > 0,
+    suppress: (f) => ign.suppress(f) && ++hidden.findings > 0,
+  };
+  if (!names.length) return { root, files: 0, findings: collector.finish({ ignore }), hidden };
   const diff = git(root, ['diff', ...common, '-U0', '--src-prefix=a/', '--dst-prefix=b/'], gitOpts);
 
   let idx = -1;
@@ -394,7 +399,7 @@ export function scanStaged(dir, o = {}) {
     lineNo++;
   }
   flushPem();
-  return { root, files: names.length, findings: collector.finish({ ignore }) };
+  return { root, files: names.length, findings: collector.finish({ ignore }), hidden };
 }
 
 function renderBlocked(findings) {
@@ -452,6 +457,13 @@ export async function runGuard(o, io) {
     }
     case 'run': {
       const r = scanStaged(dir, gitOpts);
+      const h = r.hidden;
+      if (h.files || h.findings) {
+        const parts = [];
+        if (h.files) parts.push(`${h.files} staged file${h.files === 1 ? '' : 's'}`);
+        if (h.findings) parts.push(`${h.findings} secret${h.findings === 1 ? '' : 's'}`);
+        io.stderr.write(`looselips guard: ${parts.join(' and ')} hidden by .looselipsignore (not checked).\n`);
+      }
       if (!r.findings.length) return 0;
       io.stderr.write(renderBlocked(r.findings));
       return 1;

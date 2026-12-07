@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir, write, gitEnv, git, leaks } from './helpers.js';
 import { makeFaker } from '../src/fake.js';
 import { parseArgs } from '../src/cli.js';
-import { install, uninstall, status, scanStaged, insertBlock, removeBlock, hookBlock, CHAINED, START } from '../src/guard.js';
+import { install, uninstall, status, scanStaged, runGuard, insertBlock, removeBlock, hookBlock, CHAINED, START } from '../src/guard.js';
 
 const BIN = fileURLToPath(new URL('../bin/looselips.js', import.meta.url));
 const WIN = process.platform === 'win32';
@@ -185,7 +185,7 @@ test('hook managers: husky, lefthook, pre-commit get a snippet, nothing is writt
   }
 });
 
-test('staged scan: provider tokens anywhere, context rules only in agent files, .looselipsignore honoured', () => {
+test('staged scan: provider tokens anywhere, context rules only in agent files, .looselipsignore honoured and reported', async () => {
   const r = repo();
   const f = makeFaker(53);
   const gh = f.github();
@@ -196,9 +196,18 @@ test('staged scan: provider tokens anywhere, context rules only in agent files, 
   assert.equal(s.findings[0].provider, 'github');
   assert.equal(s.findings[0].locations[0].line, 2);
   assert.equal(s.findings[0].severity, 'critical');
-  write(path.join(r.root, '.looselipsignore'), s.findings[0].id + '\n');
+  const id = s.findings[0].id;
+  write(path.join(r.root, '.looselipsignore'), id + '\n');
   s = scanStaged(r.root, r.o);
   assert.equal(s.findings.length, 0);
+  assert.deepEqual(s.hidden, { files: 0, findings: 1 });
+  // a path glob hides the file; guard run says so on stderr instead of passing in silence
+  write(path.join(r.root, '.looselipsignore'), '**\n');
+  let err = '';
+  const io = { stdout: { write() {} }, stderr: { write: (t) => (err += t) } };
+  assert.equal(await runGuard({ guard: 'run', path: r.root, gitEnv: r.env }, io), 0);
+  assert.match(err, /1 staged file hidden by \.looselipsignore \(not checked\)/);
+  write(path.join(r.root, '.looselipsignore'), id + '\n');
   // only added lines count: a secret already committed and untouched is not re-reported here
   assert.equal(scanStaged(r.root, r.o).findings.length, 0);
 });
