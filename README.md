@@ -2,10 +2,12 @@
   <img src="assets/banner.png" alt="looselips: your AI agents talk. looselips finds what they leaked." width="100%">
 </p>
 
+<h1 align="center">looselips: secret scanner for AI coding agents</h1>
+
 <p align="center">
-  <b>Find the secrets your AI coding agents wrote to disk.</b><br>
+  <b>Find the API keys, tokens and passwords your AI coding agents wrote to disk.</b><br>
   Claude Code, Codex CLI, Gemini CLI, Cursor and VS Code save your commands, prompts and tool output in<br>
-  transcripts, allow-rules and MCP configs. looselips scans them, shows every secret masked, and sends nothing anywhere.
+  transcripts, allow-rules (<code>settings.local.json</code>) and MCP configs. looselips scans them, shows every secret masked, and sends nothing anywhere.
 </p>
 
 <p align="center">
